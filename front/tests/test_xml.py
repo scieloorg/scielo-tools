@@ -545,21 +545,29 @@ def test_get_front_xml_always_emits_cc_by_40_permissions():
     )
 
 
-def test_get_front_xml_ignores_marked_license_text():
+def test_get_front_xml_uses_marked_license_text():
     xml = get_front_xml(
         {
             "titles": [{"kind": "main", "text": "Title"}],
             "permissions": {
                 "license_href": "https://creativecommons.org/licenses/by-nc/4.0/",
-                "license_p": "This is an Open Access article.",
+                "license_p": (
+                    "Este es un artículo publicado en acceso abierto bajo una "
+                    "licencia Creative Commons"
+                ),
+                "license_lang": "es",
             },
         }
     )
     root = etree.fromstring(xml.encode("utf-8"))
     license_el = root.find(".//article-meta/permissions/license")
+    xml_lang = "{http://www.w3.org/XML/1998/namespace}lang"
     xlink_href = "{http://www.w3.org/1999/xlink}href"
-    assert license_el.get(xlink_href) == "https://creativecommons.org/licenses/by/4.0/"
-    assert "properly cited" in license_el.find("license-p").text
+    assert license_el.get(xlink_href) == (
+        "https://creativecommons.org/licenses/by-nc/4.0/"
+    )
+    assert license_el.get(xml_lang) == "es"
+    assert "licencia Creative Commons" in license_el.find("license-p").text
 
 
 def test_get_front_xml_omits_missing_optional_tags():
@@ -1326,6 +1334,28 @@ def test_apply_text_fields_reads_correspondence_on_same_line():
     assert "lina.varejao@barroalto.example" in marked["author_notes"]["corresp"]
 
 
+def test_apply_text_fields_reads_abbrev_and_journal_id():
+    text = (
+        "Ensayos. Revista de la facultad de educación de Albacete\n"
+        "https://www.scielo.br/j/ensayos\n"
+        "Título abreviado: Ensayos\n"
+        "ISSN 0214-4824 (print)\n"
+        "ISSN 2171-9098 (online)\n"
+    )
+    marked = apply_text_fields({}, text)
+    journal = marked["journal"]
+    assert journal["abbrev_journal_title"] == "Ensayos"
+    assert journal["journal_ids"] == [{"type": "publisher-id", "value": "ensayos"}]
+    assert journal["journal_title"].startswith("Ensayos. Revista")
+    assert journal["issns"] == [
+        {"pub_type": "ppub", "value": "0214-4824"},
+        {"pub_type": "epub", "value": "2171-9098"},
+    ]
+    xml = get_front_xml(marked)
+    root = etree.fromstring(xml.encode("utf-8"))
+    assert root.find(".//abbrev-journal-title").text == "Ensayos"
+
+
 def test_apply_text_fields_reads_volume_issue_and_pages():
     text = (
         "Title\n"
@@ -1589,3 +1619,151 @@ def test_apply_text_fields_orcid_en_title_state_and_editor():
     assert len(root.xpath(".//contrib-id[@contrib-id-type='orcid']")) == 2
     assert root.xpath(".//trans-title-group[@xml:lang='en']/trans-title")
     assert [node.text for node in root.xpath(".//state")] == ["SP", "DF"]
+
+
+def test_apply_text_fields_spanish_front_matches_ensayos_shape():
+    text = (
+        "Ensayos. Revista de la facultad de educación de Albacete\n"
+        "https://www.scielo.br/j/ensayos\n"
+        "Título abreviado: Ensayos\n"
+        "https://creativecommons.org/licenses/by-nc/4.0/\n"
+        "Este es un artículo publicado en acceso abierto bajo una licencia "
+        "Creative Commons\n"
+        "Resumen: Texto del resumen.\n"
+        "Palabras clave: ciencia; aula\n"
+        "Vanessa Ortega-Quevedo https://orcid.org/0000-0002-5742-4678\n"
+        "Carmela García-Marigómez https://orcid.org/0000-0002-2642-9265\n"
+        "Cristina Gil-Puente https://orcid.org/0000-0001-5794-5564\n"
+        "Rui Marqués Vieira https://orcid.org/0000-0003-0610-6896\n"
+        "1 Universidad Complutense de Madrid, vanessao@ucm.es\n"
+        "CONTRIBUCIONES DE LOS AUTORES: Conceptualización V.O.-Q., C.G.-M., "
+        "C.G.-P. y R.V.; metodología, V.O.-Q. y C.G.-M.; resultados, V.O.-Q. y "
+        "C.G.-M.; conclusiones, V.O.-Q., C.G.-M., C.G.-P. y R.V.; redacción del "
+        "borrador original V.O.-Q. y C.G.-M.; redacción, revisión y edición "
+        "V.O.-Q., C.G.-M., C.G.-P. y R.V.; supervisión, C.G.-M., C.G.-P. y R.V.\n"
+        "Conflicts of interest\n"
+        "CONFLICTO DE INTERESES: no existen conflictos de interés.\n"
+        "Ethics\n"
+        "INFORMACIÓN DE ASPECTOS ÉTICOS: Se han seguido los criterios éticos.\n"
+        "REFERENCIA: Ortega-Quevedo, V. (2026). La opinión.\n"
+        "INFORMACIÓN DE LA DISPONIBILIDAD DE LOS DATOS DEL ESTUDIO: Los datos "
+        "están disponibles previa solicitud a los autores.\n"
+        "FUENTES DE FINANCIACIÓN: este trabajo ha sido financiado por el "
+        "Ministerio de Universidades español (FPU17/00184) (FPU 21/04817) y "
+        "mediante el proyecto EDU2015-64642-R (MINECO/FEDER).\n"
+        "UTILIZACIÓN DE IA GENERATIVA: no se ha utilizado IA generativa.\n"
+    )
+    marked = apply_text_fields(
+        {
+            "authors": [
+                {
+                    "given_names": "Vanessa Ortega-Quevedo",
+                    "surname": "Ortega-Quevedo",
+                    "orcid": "0000-0002-5742-4678",
+                },
+                {
+                    "given_names": "Carmela García-Marigómez",
+                    "surname": "García-Marigómez",
+                    "orcid": "0000-0002-2642-9265",
+                },
+                {
+                    "given_names": "Cristina Gil-Puente",
+                    "surname": "Gil-Puente",
+                    "orcid": "0000-0001-5794-5564",
+                },
+                {
+                    "given_names": "Rui Marqués Vieira",
+                    "surname": "Marqués Vieira",
+                    "orcid": "0000-0003-0610-6896",
+                },
+            ]
+        },
+        text,
+    )
+    assert marked["authors"][0]["given_names"] == "Vanessa"
+    assert marked["authors"][3]["given_names"] == "Rui"
+    assert marked["affiliations"][0]["email"] == "vanessao@ucm.es"
+    assert "city" not in marked["affiliations"][0]
+    assert marked["abstracts"][0]["title"] == "Resumen"
+    assert marked["permissions"]["license_href"] == (
+        "https://creativecommons.org/licenses/by-nc/4.0/"
+    )
+    assert marked["permissions"]["license_lang"] == "es"
+    award = marked["funding"]["awards"][0]
+    assert award["funding_source"] == "Ministerio de Universidades español"
+    assert award["award_ids"] == [
+        "(FPU17/00184) (FPU 21/04817)",
+        "EDU2015-64642-R (MINECO/FEDER)",
+    ]
+    vanessa = marked["authors"][0]["roles"]
+    assert vanessa[0] == {"text": "Conceptualización", "slug": "conceptualization"}
+    assert {"text": "Resultados", "slug": "validation"} in vanessa
+    assert all(role["text"] != "Conclusiones" for role in vanessa)
+    rui = marked["authors"][3]["roles"]
+    assert [role["slug"] for role in rui] == [
+        "conceptualization",
+        "writing-review-editing",
+        "supervision",
+    ]
+    fns = marked["author_notes"]["fns"]
+    by_type = {}
+    for fn in fns:
+        by_type.setdefault(fn["fn_type"], []).append(fn)
+    assert by_type["con"][0]["heading"] == "CONTRIBUCIONES DE LOS AUTORES:"
+    assert "label" not in by_type["con"][0]
+    assert by_type["conflict"][0]["text"].startswith("no existen")
+    assert "Conflicts of Interest" not in str(by_type["conflict"][0])
+    ethics = next(fn for fn in fns if fn.get("label") == "2")
+    assert ethics["specific_use"] == "back"
+    assert ethics["fn_type"] == "other"
+    referencia = next(fn for fn in fns if fn.get("label") == "0")
+    assert referencia["specific_use"] == "back"
+    funding_fn = next(fn for fn in fns if fn["fn_type"] == "financial-disclosure")
+    assert "label" not in funding_fn
+    ai = next(fn for fn in fns if fn.get("label") == "6")
+    assert ai["heading"].startswith("UTILIZACIÓN DE IA")
+    xml = get_front_xml(marked)
+    root = etree.fromstring(xml.encode("utf-8"))
+    assert root.find(".//given-names").text == "Vanessa"
+    assert root.find(".//aff/email").text == "vanessao@ucm.es"
+    assert root.find(".//aff/addr-line") is None
+    bold = root.find(".//author-notes/fn[@fn-type='con']/p/bold")
+    assert bold.text == "CONTRIBUCIONES DE LOS AUTORES:"
+    role = root.find(".//contrib/role")
+    assert role.text == "Conceptualización"
+    assert role.get("content-type").endswith("/conceptualization/")
+    award_ids = root.findall(".//award-id")
+    assert [node.text for node in award_ids] == [
+        "(FPU17/00184) (FPU 21/04817)",
+        "EDU2015-64642-R (MINECO/FEDER)",
+    ]
+
+
+def test_apply_text_fields_reads_variant_note_labels():
+    text = (
+        "https://creativecommons.org/licenses/by-nc/4.0/\n"
+        "Este es un artículo publicado en acceso abierto bajo una licencia "
+        "Creative Commons\n"
+        "Información de la disponibilidad de datos de estudio: no están "
+        "disponibles\n"
+        "Aspectos éticos. No aplica.\n"
+        "Contribuciones de las autoras: L.S.F.: Conceptualización\n"
+        "Conflict of interest: There are no conflicts of interest.\n"
+        "Funding sources: University of Valencia\n"
+        "Use of generative AI: No AI has been used.\n"
+        "REFERENCIA: Autor (2026). Título.\n"
+        "Recibido: 01/01/2026\n"
+    )
+    marked = apply_text_fields({}, text)
+    fns = marked["author_notes"]["fns"]
+    assert [(fn["fn_type"], fn.get("label")) for fn in fns] == [
+        ("other", "1"),
+        ("other", "2"),
+        ("con", None),
+        ("conflict", None),
+        ("financial-disclosure", None),
+        ("other", "6"),
+        ("other", "0"),
+    ]
+    assert fns[1]["text"] == "No aplica."
+    assert marked["permissions"]["license_lang"] == "es"

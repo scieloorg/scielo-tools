@@ -3,32 +3,7 @@ from django.contrib.auth.models import Group, Permission
 from django.core.management.base import BaseCommand, CommandError
 from wagtail.users.models import UserProfile
 
-EMAILS = [
-    "alexandre.teixeira",
-    "aline.silveira",
-    "alvaro.bussab",
-    "assis.benedetti",
-    "cacildo.ribeiro",
-    "camila.estrela",
-    "carlos.silva",
-    "cecilia.soster",
-    "cibelle.formiga",
-    "daniel.kantek",
-    "danuzia.paula",
-    "deborah.junqueira",
-    "eli.silva",
-    "ellen.silva",
-    "fhillipe.campos",
-    "francyne.franca",
-    "gilmar.barros",
-    "iury.accordi",
-    "karina.silva",
-    "kelma.souza",
-    "keyti.rezende",
-    "leticia.quesado",
-    "luciano.panepucci",
-    "maria.silveira",
-]
+EMAILS = []
 
 GROUP_NAME = "Mini-curso JATS"
 ADMIN_LANGUAGE = "pt-br"

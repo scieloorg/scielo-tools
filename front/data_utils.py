@@ -7,14 +7,13 @@ import unicodedata
 from django.db import IntegrityError
 from lxml import etree
 
+from core.document_sections import HISTORY_LABEL_RE, PUBLICATION_HISTORY_RE
 from front.exceptions import FrontLlamaUnavailableError
 from front.marking import mark_front
 from front.models import Front
 from front.utils import (
     ASSOCIATE_EDITOR_INLINE_RE,
     CORRESPONDENCE_HEADING_RE,
-    HISTORY_LABEL_RE,
-    PUBLICATION_HISTORY_RE,
     normalize_front_text,
 )
 
@@ -407,6 +406,11 @@ PUBLISHER_LINE_RE = re.compile(
     r"^(?:publisher|editora|publicado\s+por)\s*:?\s*(.+)$",
     re.IGNORECASE,
 )
+ABBREV_LINE_RE = re.compile(
+    r"^(?:t[ií]tulo\s+abreviado|abreviatura|abbrev(?:iated)?(?:\s+title)?)"
+    r"\s*:\s*(.+)$",
+    re.IGNORECASE,
+)
 VOLUME_LINE_RE = re.compile(r"^volume\s*:?\s*(\d+)\s*$", re.IGNORECASE)
 ISSUE_LINE_RE = re.compile(
     r"^(?:n[uú]mero|number|issue|n[uú]m\.?)\s*:?\s*(\S+)\s*$",
@@ -437,8 +441,112 @@ ORCID_RE = re.compile(
     re.IGNORECASE,
 )
 FUNDING_HEADING_RE = re.compile(
-    r"^(?:funding|financiamento|financial support)\:?\s*$",
+    r"^(?:funding|financiamento|financial support|"
+    r"fuentes de financiaci[oó]n|fontes de financiamento)"
+    r"\s*:?\s*(.*)$",
     re.IGNORECASE,
+)
+EMAIL_RE = re.compile(r"^[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}$")
+CC_LICENSE_URL_RE = re.compile(
+    r"https?://creativecommons\.org/licenses/"
+    r"(?P<kind>[a-z0-9-]+)/(?P<version>\d+(?:\.\d+)?)/?",
+    re.IGNORECASE,
+)
+CC_TOKEN_RE = re.compile(
+    r"\bCC[\s-]+BY(?:[\s-]+(?:NC[\s-]*SA|NC[\s-]*ND|NC|SA|ND))?\b",
+    re.IGNORECASE,
+)
+LICENSE_P_RE = re.compile(
+    r"(?:licencia|licença|license).{0,80}Creative Commons|"
+    r"Creative Commons Attribution",
+    re.IGNORECASE,
+)
+INITIAL_TOKEN_RE = re.compile(r"\b[A-Z]\.(?:[A-Z]\.-)?[A-Z]\.")
+INITIALS_CREDIT = (
+    (
+        "writing-original-draft",
+        "Redacción - borrador original",
+        ("redaccion del borrador original",),
+    ),
+    (
+        "writing-review-editing",
+        "Redacción - revisión y edición",
+        ("redaccion revision y edicion",),
+    ),
+    ("validation", "Resultados", ("resultados",)),
+    ("methodology", "Metodología", ("metodologia",)),
+    ("conceptualization", "Conceptualización", ("conceptualizacion",)),
+    ("supervision", "Supervisión", ("supervision",)),
+)
+INITIALS_CREDIT_SKIP = frozenset({"conclusiones", "conclusao", "conclusoes"})
+SPANISH_NOTE_SPECS = (
+    (
+        "con",
+        "author",
+        None,
+        re.compile(
+            r"^(?:contribuciones de l[ao]s autor[ae]s\s*[:.]?\s*"
+            r"|authors['’]?\s+contributions\s*[:.]\s+)(.*)$",
+            re.IGNORECASE,
+        ),
+    ),
+    (
+        "conflict",
+        "author",
+        None,
+        re.compile(
+            r"^(?:conflicto de intereses\s*[:.]?\s*"
+            r"|conflicts?\s+of\s+interest\s*[:.]\s+)(.*)$",
+            re.IGNORECASE,
+        ),
+    ),
+    (
+        "other",
+        "back",
+        "0",
+        re.compile(r"^referencia\s*:\s*(.*)$", re.IGNORECASE),
+    ),
+    (
+        "other",
+        "back",
+        "1",
+        re.compile(
+            r"^(?:informaci[oó]n de la disponibilidad de (?:los )?datos "
+            r"(?:del |de )?estudio\s*[:.]?\s*"
+            r"|information on the availability of study data\s*[:.]\s+)(.*)$",
+            re.IGNORECASE,
+        ),
+    ),
+    (
+        "other",
+        "back",
+        "2",
+        re.compile(
+            r"^(?:(?:informaci[oó]n de )?aspectos [eé]ticos\s*[:.]?\s*"
+            r"|ethical information\s*[:.]\s+)(.*)$",
+            re.IGNORECASE,
+        ),
+    ),
+    (
+        "financial-disclosure",
+        "back",
+        None,
+        re.compile(
+            r"^(?:fuentes de financiaci[oó]n\s*[:.]?\s*"
+            r"|funding sources\s*[:.]\s+)(.*)$",
+            re.IGNORECASE,
+        ),
+    ),
+    (
+        "other",
+        "back",
+        "6",
+        re.compile(
+            r"^(?:utilizaci[oó]n de ia generativa\s*[:.]?\s*"
+            r"|use of generative ai\s*[:.]\s+)(.*)$",
+            re.IGNORECASE,
+        ),
+    ),
 )
 FUNDING_STOP_RE = re.compile(
     r"^(?:competing interests|conflicts? of interest|conflict of interest|"
@@ -461,7 +569,8 @@ FUNDING_AWARD_ID_RE = re.compile(
     re.IGNORECASE,
 )
 AUTHOR_CONTRIB_HEADING_RE = re.compile(
-    r"^(?:authors?'?\s+contributions?|contribui[cç][aã]o\s+dos\s+autores)\s*:?\s*$",
+    r"^(?:authors?'?\s+contributions?|contribui[cç][aã]o\s+dos\s+autores|"
+    r"contribuciones\s+de\s+los\s+autores)\s*:?\s*(.*)$",
     re.IGNORECASE,
 )
 ASSOCIATE_EDITOR_HEADING_RE = re.compile(r"^associate\s+editor\s*:?\s*$", re.IGNORECASE)
@@ -523,6 +632,21 @@ def _fold_name(value):
     )
     text = re.sub(r"[^\w\s-]", " ", text)
     return re.sub(r"\s+", " ", text).strip()
+
+
+def _given_without_surname(given, surname):
+    given_text = str(given or "").strip()
+    surname_text = str(surname or "").strip()
+    if not given_text or not surname_text:
+        return given_text
+    given_words = given_text.split()
+    surname_words = surname_text.split()
+    if len(given_words) <= len(surname_words):
+        return given_text
+    tail = " ".join(given_words[-len(surname_words) :])
+    if _fold_name(tail) == _fold_name(surname_text):
+        return " ".join(given_words[: -len(surname_words)]).strip()
+    return given_text
 
 
 def _normalize_doi(value):
@@ -833,6 +957,10 @@ def apply_text_fields(data, front_text):
         dict(item) for item in (marked.get("authors") or []) if isinstance(item, dict)
     ]
     if authors:
+        for author in authors:
+            author["given_names"] = _given_without_surname(
+                author.get("given_names"), author.get("surname")
+            )
         pairs = []
         for line in lines:
             normalized_line = line.translate(_SUPERSCRIPT_TRANS)
@@ -1014,6 +1142,16 @@ def apply_text_fields(data, front_text):
             continue
         orgname = parts[0]
         rest = parts[1:]
+        email = None
+        kept_rest = []
+        for part in rest:
+            token = part.strip().rstrip(".")
+            if EMAIL_RE.match(token):
+                if not email:
+                    email = token
+                continue
+            kept_rest.append(part)
+        rest = kept_rest
         country = None
         state = None
         city = None
@@ -1053,6 +1191,8 @@ def apply_text_fields(data, front_text):
             "original": original,
             "orgname": orgname,
         }
+        if email:
+            item["email"] = email
         if orgdivs:
             item["orgdiv1"] = orgdivs[0]
         if len(orgdivs) > 1:
@@ -1160,8 +1300,11 @@ def apply_text_fields(data, front_text):
     funding_lines = []
     capture_funding = False
     for line in lines:
-        if FUNDING_HEADING_RE.match(line):
+        funding_heading = FUNDING_HEADING_RE.match(line)
+        if funding_heading:
             capture_funding = True
+            if funding_heading.group(1).strip():
+                funding_lines.append(line.strip())
             continue
         if capture_funding:
             if FUNDING_STOP_RE.match(line):
@@ -1210,10 +1353,94 @@ def apply_text_fields(data, front_text):
                     continue
                 seen_awards.add(key)
                 awards.append({"funding_source": "CAPES", "award_id": award_id})
+        financed = re.search(
+            r"\b(?:financiado por|financed by|supported by|"
+            r"este trabalho foi apoiado por|apoiado por)\s+",
+            funding_statement,
+            re.IGNORECASE,
+        )
+        if financed:
+            rest = funding_statement[financed.end() :]
+            inst = re.match(
+                r"(?:(?:el|la|los|las|the|o|a)\s+)?(.+?)(?=\s*\()",
+                rest,
+                re.IGNORECASE,
+            )
+            source = inst.group(1).strip(" ,.;") if inst else ""
+            fpu_codes = re.findall(
+                r"\(?\b(FPU\s*\d[\w/-]*)\)?",
+                funding_statement,
+                re.IGNORECASE,
+            )
+            edu = re.search(
+                r"\b(EDU[\w-]+(?:\s*\([^)]+\))?)",
+                funding_statement,
+                re.IGNORECASE,
+            )
+            award_ids = []
+            if fpu_codes:
+                award_ids.append(" ".join(f"({code.strip()})" for code in fpu_codes))
+            if edu:
+                award_ids.append(re.sub(r"\s+", " ", edu.group(1)).strip())
+            known_agencies = {"FAPESP", "CNPQ", "CAPES", "FAPEAM"}
+            same_source = any(
+                str(item.get("funding_source") or "").upper() == source.upper()
+                for item in awards
+            )
+            if source and award_ids and source.upper() not in known_agencies:
+                if not same_source:
+                    awards.append({"funding_source": source, "award_ids": award_ids})
         marked["funding"] = {
             "awards": awards,
             "funding_statement": funding_statement,
         }
+    spanish_notes = []
+    consumed_note_lines = set()
+    note_index = 0
+    while note_index < len(lines):
+        note_line = lines[note_index]
+        note_match = None
+        for fn_type, place, label, pattern in SPANISH_NOTE_SPECS:
+            found = pattern.match(note_line)
+            if found:
+                note_match = (fn_type, place, label, found.group(1).strip())
+                break
+        if note_match is None:
+            note_index += 1
+            continue
+        fn_type, place, label, first_bit = note_match
+        chunks = [first_bit] if first_bit else []
+        consumed_note_lines.add(note_index)
+        note_index += 1
+        while note_index < len(lines):
+            nxt = lines[note_index]
+            if any(spec[3].match(nxt) for spec in SPANISH_NOTE_SPECS):
+                break
+            if EDITORIAL_SECTION_STOP_RE.match(nxt) or ABSTRACT_START_RE.match(nxt):
+                break
+            if re.match(
+                r"^(?:conflicts?\s+of\s+interest|ethics|financiamento|funding|"
+                r"recibido|aceptado|publicado)\b",
+                nxt,
+                re.IGNORECASE,
+            ):
+                break
+            chunks.append(nxt)
+            consumed_note_lines.add(note_index)
+            note_index += 1
+        heading = note_line.split(":", 1)[0].strip()
+        if not heading.endswith(":"):
+            heading = f"{heading}:"
+        note = {
+            "fn_type": fn_type,
+            "heading": heading,
+            "text": " ".join(bit for bit in chunks if bit).strip(),
+        }
+        if label:
+            note["label"] = label
+        if place == "back":
+            note["specific_use"] = "back"
+        spanish_notes.append(note)
     contrib_role_lines = []
     capture_contrib = False
     associate_editor_name = None
@@ -1224,7 +1451,9 @@ def apply_text_fields(data, front_text):
     capture_coi = False
     ethics_lines = []
     capture_ethics = False
-    for line in lines:
+    for line_index, line in enumerate(lines):
+        if line_index in consumed_note_lines:
+            continue
         inline_editor = ASSOCIATE_EDITOR_INLINE_RE.match(line)
         if inline_editor and not associate_editor_name:
             associate_editor_name = line.split(":", 1)[1].strip()
@@ -1369,7 +1598,93 @@ def apply_text_fields(data, front_text):
                     item["roles"] = best_roles
                 updated_authors.append(item)
             marked["authors"] = updated_authors
-    editorial_fns = []
+    con_text = " ".join(
+        note.get("text") or "" for note in spanish_notes if note.get("fn_type") == "con"
+    ).strip()
+    if con_text and INITIAL_TOKEN_RE.search(con_text):
+        authors_for_initials = [
+            dict(item)
+            for item in (marked.get("authors") or [])
+            if isinstance(item, dict)
+        ]
+        if authors_for_initials:
+            key_owners = {}
+            for author_index, author in enumerate(authors_for_initials):
+                given = _given_without_surname(
+                    author.get("given_names"), author.get("surname")
+                )
+                author["given_names"] = given
+                given_tokens = [
+                    token
+                    for token in given.split()
+                    if token and _fold_name(token) not in NAME_PARTICLES
+                ]
+                surname_tokens = [
+                    token
+                    for token in str(author.get("surname") or "").split()
+                    if token and _fold_name(token) not in NAME_PARTICLES
+                ]
+
+                given_ini = ""
+                for token in given_tokens:
+                    bits = [bit for bit in token.split("-") if bit]
+                    if len(bits) > 1:
+                        given_ini += ".-".join(bit[0].upper() for bit in bits) + "."
+                    else:
+                        given_ini += token[0].upper() + "."
+                surname_ini = ""
+                for token in surname_tokens:
+                    bits = [bit for bit in token.split("-") if bit]
+                    if len(bits) > 1:
+                        surname_ini += ".-".join(bit[0].upper() for bit in bits) + "."
+                    else:
+                        surname_ini += token[0].upper() + "."
+                keys = set()
+                if given_ini and surname_ini:
+                    keys.add(given_ini + surname_ini)
+                if given_ini and len(surname_tokens) > 1:
+                    last = surname_tokens[-1]
+                    last_bits = [bit for bit in last.split("-") if bit]
+                    if len(last_bits) > 1:
+                        last_ini = ".-".join(bit[0].upper() for bit in last_bits) + "."
+                    else:
+                        last_ini = last[0].upper() + "."
+                    keys.add(given_ini + last_ini)
+                for key in keys:
+                    key_owners.setdefault(key, set()).add(author_index)
+            role_by_author = {index: [] for index in range(len(authors_for_initials))}
+            seen_role = {index: set() for index in range(len(authors_for_initials))}
+            for chunk in re.split(r"\s*;\s*", con_text):
+                initials = INITIAL_TOKEN_RE.findall(chunk)
+                label = INITIAL_TOKEN_RE.sub(" ", chunk)
+                label = re.sub(r"\s+", " ", label).strip(" ,;.")
+                folded = _fold_name(label)
+                if not folded or folded in INITIALS_CREDIT_SKIP:
+                    continue
+                matched_role = None
+                for slug, display, aliases in INITIALS_CREDIT:
+                    if any(alias in folded for alias in aliases):
+                        matched_role = {"text": display, "slug": slug}
+                        break
+                if matched_role is None:
+                    continue
+                for token in initials:
+                    owners = key_owners.get(token) or set()
+                    if len(owners) != 1:
+                        continue
+                    owner = next(iter(owners))
+                    if matched_role["slug"] in seen_role[owner]:
+                        continue
+                    seen_role[owner].add(matched_role["slug"])
+                    role_by_author[owner].append(dict(matched_role))
+            updated_authors = []
+            for author_index, author in enumerate(authors_for_initials):
+                item = dict(author)
+                if role_by_author[author_index]:
+                    item["roles"] = role_by_author[author_index]
+                updated_authors.append(item)
+            marked["authors"] = updated_authors
+    editorial_fns = list(spanish_notes)
     if associate_editor_name:
         editorial_fns.append(
             {
@@ -1459,6 +1774,19 @@ def apply_text_fields(data, front_text):
     if authors:
         marked["authors"] = authors
     for line in lines:
+        match = ABBREV_LINE_RE.match(line)
+        if match:
+            abbrev = match.group(1).strip().rstrip(".")
+            if not _blank(abbrev):
+                journal = (
+                    dict(marked["journal"])
+                    if isinstance(marked.get("journal"), dict)
+                    else {}
+                )
+                if _blank(journal.get("abbrev_journal_title")):
+                    journal["abbrev_journal_title"] = abbrev
+                    marked["journal"] = journal
+            continue
         match = PUBLISHER_LINE_RE.match(line)
         if match:
             publisher_name = match.group(1).strip().rstrip(".")
@@ -1484,6 +1812,56 @@ def apply_text_fields(data, front_text):
         if match and _blank(marked.get("fpage")):
             marked["fpage"] = match.group(1)
             marked["lpage"] = match.group(2)
+    license_href = ""
+    license_p = ""
+    for line in lines:
+        url_match = CC_LICENSE_URL_RE.search(line)
+        if url_match and not license_href:
+            kind = url_match.group("kind").lower()
+            version = url_match.group("version")
+            license_href = f"https://creativecommons.org/licenses/{kind}/{version}/"
+        if LICENSE_P_RE.search(line) and not license_p:
+            license_p = line.strip()
+    if not license_href:
+        for line in lines:
+            token = CC_TOKEN_RE.search(line)
+            if not token:
+                continue
+            slug = re.sub(r"[\s]+", "-", token.group(0).upper())
+            slug = re.sub(r"^CC-", "", slug).lower()
+            license_href = f"https://creativecommons.org/licenses/{slug}/4.0/"
+            break
+    if license_href or license_p:
+        license_lang = "en"
+        folded_license = license_p.casefold()
+        if "artículo" in folded_license or "licencia" in folded_license:
+            license_lang = "es"
+        elif "artigo" in folded_license or "licença" in folded_license:
+            license_lang = "pt"
+        for abstract in marked.get("abstracts") or []:
+            if not isinstance(abstract, dict):
+                continue
+            if str(abstract.get("kind") or "") == "translated":
+                continue
+            title = str(abstract.get("title") or "").casefold()
+            if title.startswith("resumen"):
+                license_lang = "es"
+            elif title.startswith("resumo"):
+                license_lang = "pt"
+            elif title.startswith("abstract"):
+                license_lang = "en"
+            break
+        permissions = (
+            dict(marked["permissions"])
+            if isinstance(marked.get("permissions"), dict)
+            else {}
+        )
+        if license_href:
+            permissions["license_href"] = license_href
+        if license_p:
+            permissions["license_p"] = license_p
+        permissions["license_lang"] = license_lang
+        marked["permissions"] = permissions
     return marked
 
 
@@ -1664,7 +2042,13 @@ def get_front_xml(data):
             ):
                 name = etree.SubElement(contrib, "name")
                 _text_el(name, "surname", author.get("surname"))
-                _text_el(name, "given-names", author.get("given_names"))
+                _text_el(
+                    name,
+                    "given-names",
+                    _given_without_surname(
+                        author.get("given_names"), author.get("surname")
+                    ),
+                )
             resolved_affs = []
             seen_affs = set()
             for aff_id in author.get("affiliations") or []:
@@ -1697,6 +2081,10 @@ def get_front_xml(data):
                     _text_el(xref, "sup", label)
             role_texts = []
             for role in author.get("roles") or []:
+                if isinstance(role, dict):
+                    if not _blank(role.get("text")) or not _blank(role.get("slug")):
+                        role_texts.append(role)
+                    continue
                 if _blank(role):
                     continue
                 text = str(role).strip().rstrip(".")
@@ -1709,6 +2097,19 @@ def get_front_xml(data):
                 else:
                     role_texts.append(text)
             for role_text in role_texts:
+                if isinstance(role_text, dict):
+                    slug = str(role_text.get("slug") or "").strip()
+                    label = str(role_text.get("text") or "").strip()
+                    if slug and label:
+                        _text_el(
+                            contrib,
+                            "role",
+                            label,
+                            attrib={"content-type": CREDIT_URL.format(slug)},
+                        )
+                    elif label:
+                        _text_el(contrib, "role", label)
+                    continue
                 folded = _fold_name(role_text)
                 matched = None
                 for slug, term, aliases in CREDIT_ROLES:
@@ -1796,7 +2197,15 @@ def get_front_xml(data):
             attrib["specific-use"] = specific_use
         fn = etree.SubElement(notes, "fn", attrib=attrib)
         _text_el(fn, "label", label)
-        _text_el(fn, "p", text)
+        heading = fn_item.get("heading")
+        if not _blank(heading):
+            paragraph = etree.SubElement(fn, "p")
+            bold = etree.SubElement(paragraph, "bold")
+            bold.text = str(heading).strip()
+            if not _blank(text):
+                bold.tail = " " + str(text).strip()
+        else:
+            _text_el(fn, "p", text)
     if list(notes):
         article_meta.append(notes)
 
@@ -1896,16 +2305,28 @@ def get_front_xml(data):
         _text_el(perm, "copyright-statement", permissions.get("copyright_statement"))
         _text_el(perm, "copyright-year", permissions.get("copyright_year"))
         _text_el(perm, "copyright-holder", permissions.get("copyright_holder"))
+    license_href = CC_BY_HREF
+    license_p = CC_BY_LICENSE_P
+    license_lang = "en"
+    if isinstance(permissions, dict):
+        if not _blank(permissions.get("license_href")):
+            license_href = str(permissions.get("license_href")).strip()
+        if not _blank(permissions.get("license_p")):
+            license_p = str(permissions.get("license_p")).strip()
+        if not _blank(permissions.get("license_lang")) and not _blank(
+            permissions.get("license_href")
+        ):
+            license_lang = str(permissions.get("license_lang")).strip()
     license_el = etree.SubElement(
         perm,
         "license",
         attrib={
             "license-type": "open-access",
-            f"{{{XLINK_NS}}}href": CC_BY_HREF,
-            XML_LANG: "en",
+            f"{{{XLINK_NS}}}href": license_href,
+            XML_LANG: license_lang,
         },
     )
-    _text_el(license_el, "license-p", CC_BY_LICENSE_P)
+    _text_el(license_el, "license-p", license_p)
     article_meta.append(perm)
 
     abstracts = [
@@ -1956,11 +2377,16 @@ def get_front_xml(data):
         for award in funding.get("awards") or []:
             if not isinstance(award, dict):
                 continue
-            if _blank(award.get("funding_source")) and _blank(award.get("award_id")):
+            award_ids = award.get("award_ids")
+            if not isinstance(award_ids, list) or not award_ids:
+                award_ids = [award.get("award_id")]
+            award_ids = [item for item in award_ids if not _blank(item)]
+            if _blank(award.get("funding_source")) and not award_ids:
                 continue
             award_group = etree.SubElement(funding_group, "award-group")
             _text_el(award_group, "funding-source", award.get("funding_source"))
-            _text_el(award_group, "award-id", award.get("award_id"))
+            for award_id in award_ids:
+                _text_el(award_group, "award-id", award_id)
         _text_el(funding_group, "funding-statement", funding.get("funding_statement"))
         if list(funding_group):
             article_meta.append(funding_group)

@@ -111,6 +111,51 @@ class GenerateXmlSpsTests(TestCase):
             "pt",
         )
 
+    def test_generate_xml_sps_uses_spanish_keywords_over_default_pt(self):
+        front = get_front_xml(
+            {
+                "titles": [
+                    {"kind": "main", "text": "Título en español"},
+                    {"kind": "translated", "language": "en", "text": "English title"},
+                ],
+                "keywords": [
+                    {"language": "es", "keywords": ["aula"]},
+                    {"language": "en", "keywords": ["classroom"]},
+                ],
+                "abstracts": [{"kind": "main", "title": "Resumen", "text": "Texto."}],
+                "author_notes": {
+                    "fns": [
+                        {
+                            "fn_type": "other",
+                            "label": "0",
+                            "heading": "REFERENCIA:",
+                            "text": "Cita.",
+                            "specific_use": "back",
+                        },
+                        {
+                            "fn_type": "other",
+                            "label": "1",
+                            "heading": "DATOS:",
+                            "text": "Disponibles.",
+                            "specific_use": "back",
+                        },
+                    ]
+                },
+            }
+        )
+        xml = generate_xml_sps(front, MINIMAL_BODY, MINIMAL_BACK, language="pt")
+        root = etree.fromstring(xml.encode())
+        self.assertEqual(
+            root.get("{http://www.w3.org/XML/1998/namespace}lang"),
+            "es",
+        )
+        groups = root.findall(".//back/fn-group")
+        self.assertEqual(len(groups), 2)
+        self.assertEqual(groups[0].find("fn/label").text, "0")
+        self.assertIsNone(groups[0].find("fn").get("specific-use"))
+        self.assertEqual(groups[1].find("fn/label").text, "1")
+        self.assertIsNone(root.find(".//front//fn-group"))
+
     def test_generate_xml_sps_moves_ack_and_data_availability_to_back(self):
         body = get_body_xml(
             {

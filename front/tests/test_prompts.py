@@ -43,7 +43,7 @@ def test_prompt_instructs_particles_dates_city_and_no_default_subject():
     assert "Never paste ISSN values into JSON" in system
     assert "Never paste abstract text" in system
     assert "permissions: omit this key" in system
-    assert "CC BY 4.0" in system
+    assert "Creative Commons license lines are copied" in system
     assert "Keep the JSON compact" in system
     assert RESPONSE_FORMAT == {"type": "json_object"}
 
