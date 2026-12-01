@@ -7,7 +7,7 @@ import zipfile
 from lxml import etree
 
 from body.exceptions import BodyDocxError
-from front.utils import (
+from core.document_sections import (
     back_matter_lines,
     front_matter_end_index,
     reference_run_start_index,
@@ -59,9 +59,8 @@ BODY_EDITORIAL_SKIP_RE = re.compile(
     re.IGNORECASE,
 )
 
-NESTED_HEADING_RE = re.compile(
-    r"^\d+(?:\.\d+)+\.?\s+[A-ZÀ-Ý].{0,120}$|^\d+\.\s+[A-ZÀ-Ý].{0,120}$"
-)
+NESTED_HEADING_RE = re.compile(r"^\d+(?:\.\d+)+\.?\s+[A-ZÀ-Ý¿¡].{0,160}$")
+TOP_NUMBERED_HEADING_RE = re.compile(r"^\d+\.\s+[A-ZÀ-Ý¿¡].{0,160}$")
 NESTED_HEADING_MARK = "\u2060"
 HEADING_STYLE_RE = re.compile(
     r"heading|t[ií]tulo|title|pargrafodalista",
@@ -172,7 +171,13 @@ def split_body_sections(text):
     headings = []
     for index, line in enumerate(lines):
         stripped = line.strip()
-        if stripped and BODY_HEADING_RE.match(stripped):
+        heading = stripped
+        if heading.startswith(NESTED_HEADING_MARK):
+            heading = heading[len(NESTED_HEADING_MARK) :].strip()
+        numbered = bool(TOP_NUMBERED_HEADING_RE.match(heading)) and not re.match(
+            r"^\d+\.\d+", heading
+        )
+        if stripped and (BODY_HEADING_RE.match(heading) or numbered):
             headings.append(index)
     if not headings:
         body = "\n".join(line.strip() for line in lines if line.strip())
@@ -323,10 +328,17 @@ def parse_lines_to_blocks(lines):
             parts.append(f"{FORMULA_MARK}{fid}{FORMULA_MARK}")
             cursor = match.end()
         parts.append(line[cursor:])
-        block = {"type": "p", "text": "".join(parts)}
-        if formulas:
-            block["formulas"] = formulas
-        content.append(block)
+        text = "".join(parts)
+        pieces = [text]
+        if text.startswith("- ") and len(re.findall(r"(?:^|\s)-\s+\S", text)) > 1:
+            bits = [bit.strip() for bit in re.split(r"\s+-\s+", text) if bit.strip()]
+            if len(bits) > 1:
+                pieces = [bit if bit.startswith("- ") else f"- {bit}" for bit in bits]
+        for piece in pieces:
+            block = {"type": "p", "text": piece}
+            if formulas and piece == text:
+                block["formulas"] = formulas
+            content.append(block)
     return content
 
 
@@ -380,9 +392,13 @@ def expand_encoded_formulas(marked):
 
 def nested_heading_title(line):
     text = str(line or "").strip()
-    if text.startswith(NESTED_HEADING_MARK):
+    marked = text.startswith(NESTED_HEADING_MARK)
+    if marked:
         text = text[len(NESTED_HEADING_MARK) :].strip()
-        return text or None
+    if re.match(r"^\d+\.\s+\S", text) and not re.match(r"^\d+\.\d+", text):
+        return None
+    if marked and text:
+        return text
     if NESTED_HEADING_RE.match(text):
         return text
     return None

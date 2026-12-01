@@ -6,7 +6,7 @@ import zipfile
 
 from lxml import etree
 
-from front.utils import (
+from core.document_sections import (
     FIGURE_CAPTION_RE,
     HISTORY_LINE_RE,
     PUBLICATION_HISTORY_RE,

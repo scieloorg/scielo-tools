@@ -229,9 +229,7 @@ class JourneyMenuTests(TestCase):
         self.assertTrue(sps_body.startswith(b"PK"))
 
     def test_findings_docx_has_credit_roles_and_no_accepted(self):
-        findings = extract_text_from_docx(
-            SAMPLES_DIR / "ric-9999-0001-with-erro.docx"
-        )
+        findings = extract_text_from_docx(SAMPLES_DIR / "ric-9999-0001-with-erro.docx")
         complete = extract_text_from_docx(
             SAMPLES_DIR / "ric-9999-0001-without-erro.docx"
         )

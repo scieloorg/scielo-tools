@@ -340,6 +340,44 @@ def test_split_body_sections_by_heading():
     ]
 
 
+def test_split_body_sections_keeps_numbered_siblings():
+    text = (
+        "1. Introducción\n"
+        "Abre.\n"
+        "1.1 Aproximación\n"
+        "Detalle.\n"
+        "2. Propósito del estudio\n"
+        "- Averiguar cuáles son las opiniones del profesorado. "
+        "- Comprender las opiniones del profesorado.\n"
+        "3. Método\n"
+        "Diseño.\n"
+        "3.1 Instrumentos\n"
+        "Guion.\n"
+        "4. Resultados\n"
+        "Hallazgos.\n"
+        "5. Discusión y conclusiones\n"
+        "Cierra.\n"
+    )
+    parts = split_body_sections(text)
+    assert [item["title"] for item in parts] == [
+        "1. Introducción",
+        "2. Propósito del estudio",
+        "3. Método",
+        "4. Resultados",
+        "5. Discusión y conclusiones",
+    ]
+    intro = section_from_plain_text(parts[0]["title"], parts[0]["text"])
+    method = section_from_plain_text(parts[2]["title"], parts[2]["text"])
+    purpose = section_from_plain_text(parts[1]["title"], parts[1]["text"])
+    assert [item["title"] for item in intro["sections"]] == ["1.1 Aproximación"]
+    assert [item["title"] for item in method["sections"]] == ["3.1 Instrumentos"]
+    paragraphs = [block["text"] for block in purpose["content"]]
+    assert paragraphs == [
+        "- Averiguar cuáles son las opiniones del profesorado.",
+        "- Comprender las opiniones del profesorado.",
+    ]
+
+
 def test_body_from_docx_upload_returns_tables():
     uploaded = SimpleUploadedFile(
         "article.docx",
