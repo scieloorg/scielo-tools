@@ -88,7 +88,6 @@ class Manuscript(ClusterableModel):
         max_length=64,
         null=True,
         blank=True,
-        unique=True,
     )
     article_type = models.CharField(
         _("Article type"),
@@ -194,9 +193,22 @@ class Manuscript(ClusterableModel):
         return self.title
 
     class Meta:
-        verbose_name = _("Manuscript")
-        verbose_name_plural = _("Manuscripts")
+        verbose_name = _("Documento")
+        verbose_name_plural = _("Documentos")
         ordering = ["-updated"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["creator", "source_sha256"],
+                name="uniq_manuscript_creator_source_sha256",
+            )
+        ]
+
+
+def manuscripts_for_user(user):
+    queryset = Manuscript.objects.all()
+    if getattr(user, "is_superuser", False):
+        return queryset
+    return queryset.filter(creator=user)
 
 
 class ManuscriptFigureFile(Orderable):
@@ -228,8 +240,8 @@ class ManuscriptFigureFile(Orderable):
         return self.href
 
     class Meta:
-        verbose_name = _("Manuscript figure file")
-        verbose_name_plural = _("Manuscript figure files")
+        verbose_name = _("Arquivo de figura do documento")
+        verbose_name_plural = _("Arquivos de figura do documento")
         ordering = ["number"]
         constraints = [
             models.UniqueConstraint(
@@ -300,8 +312,8 @@ class ManuscriptReference(Orderable):
     ]
 
     class Meta:
-        verbose_name = _("Manuscript reference")
-        verbose_name_plural = _("Manuscript references")
+        verbose_name = _("Referência do documento")
+        verbose_name_plural = _("Referências do documento")
 
 
 class ManuscriptMarkingPart(models.TextChoices):
@@ -327,7 +339,7 @@ class ManuscriptMarkingRun(models.Model):
         Manuscript,
         on_delete=models.CASCADE,
         related_name="marking_runs",
-        verbose_name=_("Manuscript"),
+        verbose_name=_("Documento"),
     )
     part = models.CharField(
         _("Part"),
@@ -347,8 +359,8 @@ class ManuscriptMarkingRun(models.Model):
     endpoints = models.CharField(_("Endpoints"), max_length=16, blank=True)
 
     class Meta:
-        verbose_name = _("Manuscript marking run")
-        verbose_name_plural = _("Manuscript marking runs")
+        verbose_name = _("Execução de marcação do documento")
+        verbose_name_plural = _("Execuções de marcação do documento")
         constraints = [
             models.UniqueConstraint(
                 fields=["manuscript", "part"],
@@ -362,7 +374,7 @@ class ManuscriptPublication(models.Model):
         Manuscript,
         on_delete=models.CASCADE,
         related_name="publications",
-        verbose_name=_("Manuscript"),
+        verbose_name=_("Documento"),
     )
     external_id = models.CharField(_("External ID"), max_length=255, blank=True)
     preview_url = models.URLField(_("Preview URL"), blank=True)
@@ -370,5 +382,5 @@ class ManuscriptPublication(models.Model):
     status = models.CharField(_("Status"), max_length=32, default="pending")
 
     class Meta:
-        verbose_name = _("Manuscript publication")
-        verbose_name_plural = _("Manuscript publications")
+        verbose_name = _("Publicação do documento")
+        verbose_name_plural = _("Publicações do documento")

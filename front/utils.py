@@ -5,6 +5,15 @@ import zipfile
 
 from lxml import etree
 
+from core.document_sections import (
+    FIGURE_CAPTION_RE,
+    HISTORY_LINE_RE,
+    PUBLICATION_HISTORY_RE,
+    TABLE_CAPTION_RE,
+    back_matter_lines,
+    front_matter_end_index,
+    reference_run_start_index,
+)
 from front.exceptions import FrontDocxError
 
 BODY_HEADING_RE = re.compile(
@@ -48,7 +57,7 @@ CORRESPONDENCE_HEADING_RE = re.compile(
     r"^(?:\d+[.\)]\s*)?(?:"
     r"correspondence\s+to|"
     r"correspond[eê]ncia(?:\s+(?:para|a))?"
-    r")\s*:?\s*$",
+    r")\s*:?\s*(.*)$",
     re.IGNORECASE,
 )
 ASSOCIATE_EDITOR_INLINE_RE = re.compile(
@@ -73,44 +82,6 @@ REFERENCE_HEADING_RE = re.compile(
     re.IGNORECASE,
 )
 
-HISTORY_LABELS = (
-    "revision requested|revisions requested|"
-    "revisão solicitada|revisões solicitadas|"
-    "revisión solicitada|"
-    "received|recebido|recibido|submitted|"
-    "accepted|aceito|aceptado|aprovado|approved|"
-    "revised|revisado"
-)
-HISTORY_LINE_RE = re.compile(
-    rf"^({HISTORY_LABELS})\b",
-    re.IGNORECASE,
-)
-HISTORY_LABEL_RE = re.compile(
-    rf"(?<![A-Za-z])(?P<label>{HISTORY_LABELS})"
-    r"(?:\s+for\s+publication)?"
-    r"(?:\s+(?:on|em))?"
-    r"\s*[:.]?\s*",
-    re.IGNORECASE,
-)
-PUBLICATION_HISTORY_RE = re.compile(
-    r"(?<![A-Za-z])(?:"
-    r"published(?:\s+online)?|"
-    r"publicado(?:\s+online|\s+en\s+l[ií]nea)?|"
-    r"publica[cç][aã]o(?:\s+online)?|"
-    r"publicacion(?:\s+online)?"
-    r")\b"
-    r"\s*[:.]?\s*",
-    re.IGNORECASE,
-)
-
-FIGURE_CAPTION_RE = re.compile(
-    r"^(?:Figure|Figura|Fig\.?)\s*[:.]?\s*(\d+)",
-    re.IGNORECASE,
-)
-TABLE_CAPTION_RE = re.compile(
-    r"^(?:Table|Tabela|Tabla|Cuadro|TABELA)\s*[:.]?\s*(\d+)",
-    re.IGNORECASE,
-)
 EQUATION_LABEL_RE = re.compile(
     r"(?:Equation|Equa[cç][aã]o)\s*(\d+)\s*$",
     re.IGNORECASE,
@@ -194,6 +165,9 @@ def document_counts(text, xml_root=None):
     for index, line in enumerate(lines):
         if REFERENCE_HEADING_RE.match(line):
             start = index + 1
+            break
+    if start is None:
+        start = reference_run_start_index(lines)
     n_refs = 0
     if start is not None:
         block = []
@@ -202,6 +176,8 @@ def document_counts(text, xml_root=None):
                 COUNTS_STOP_RE.match(line)
                 or FIGURE_CAPTION_RE.match(line)
                 or TABLE_CAPTION_RE.match(line)
+                or HISTORY_LINE_RE.match(line)
+                or PUBLICATION_HISTORY_RE.match(line)
             ):
                 break
             block.append(line)
@@ -233,6 +209,7 @@ def extract_front_section(text):
         if BODY_HEADING_RE.match(line.strip()):
             cut = index
             break
+    matter_end = None if cut is not None else front_matter_end_index(lines)
     selected = lines[:cut] if cut is not None else lines
     if cut is not None:
         extras = []
@@ -308,8 +285,20 @@ def extract_front_section(text):
                 extras.append(stripped)
             index += 1
         selected = list(selected) + extras
+    elif matter_end is not None:
+        selected = lines[: matter_end + 1]
+        ref_start = reference_run_start_index(lines, matter_end + 1)
+        move_idx, copy_idx = back_matter_lines(lines, ref_start)
+        for index in sorted(set(move_idx) | set(copy_idx)):
+            selected.append(lines[index])
+        for line in lines[matter_end + 1 :]:
+            stripped = line.strip()
+            if HISTORY_LINE_RE.match(stripped) or PUBLICATION_HISTORY_RE.match(
+                stripped
+            ):
+                selected.append(stripped)
     result = "\n".join(line.strip() for line in selected if line.strip())
-    if cut is None:
+    if cut is None and matter_end is None:
         result = result[:FRONT_CHAR_LIMIT]
     return result
 

@@ -1,3 +1,5 @@
+import re
+
 from lxml import etree
 
 XLINK_NS = "http://www.w3.org/1999/xlink"
@@ -6,9 +8,24 @@ XML_NS = "http://www.w3.org/XML/1998/namespace"
 XML_LANG = f"{{{XML_NS}}}lang"
 JATS_DOCTYPE = (
     '<!DOCTYPE article PUBLIC "-//NLM//DTD JATS (Z39.96) Journal Publishing DTD '
-    'v1.1 20151215//EN" '
-    '"https://jats.nlm.nih.gov/publishing/1.1/JATS-journalpublishing1.dtd">'
+    'v1.1 20151215//EN" "JATS-journalpublishing1.dtd">'
 )
+
+
+def drop_corresp(root):
+    for node in list(root.xpath(".//*[local-name()='corresp']")):
+        parent = node.getparent()
+        if parent is not None:
+            parent.remove(node)
+    for xref in list(root.xpath(".//*[local-name()='xref' and @ref-type='corresp']")):
+        parent = xref.getparent()
+        if parent is not None:
+            parent.remove(xref)
+    for notes in list(root.xpath(".//*[local-name()='author-notes']")):
+        if len(notes) == 0 and not (notes.text or "").strip():
+            parent = notes.getparent()
+            if parent is not None:
+                parent.remove(notes)
 
 
 def parse_fragment(xml, expected_tags):
@@ -49,12 +66,28 @@ def generate_xml_sps(
         for node in front.findall(".//trans-title-group")
         if (node.get(XML_LANG) or "").strip()
     }
-    original_langs = {
+    trans_langs.update(
+        (node.get(XML_LANG) or "").strip()
+        for node in front.findall(".//trans-abstract")
+        if (node.get(XML_LANG) or "").strip()
+    )
+    kwd_langs = {
         (node.get(XML_LANG) or "").strip()
         for node in front.findall(".//kwd-group")
         if (node.get(XML_LANG) or "").strip()
-    } - trans_langs
+    }
+    original_langs = kwd_langs - trans_langs
+    tagged = set()
+    for node in list(front.findall(".//abstract")) + list(
+        front.findall(".//article-title")
+    ):
+        value = (node.get(XML_LANG) or "").strip()
+        if value:
+            tagged.add(value)
+    document_langs = set(original_langs) | set(trans_langs) | tagged
     if xml_lang and xml_lang in trans_langs and len(original_langs) == 1:
+        xml_lang = next(iter(original_langs))
+    elif xml_lang and xml_lang not in document_langs and len(original_langs) == 1:
         xml_lang = next(iter(original_langs))
     if not xml_lang:
         for abstract in front.findall(".//abstract"):
@@ -66,8 +99,98 @@ def generate_xml_sps(
         title = front.find(".//article-title")
         if title is not None:
             xml_lang = (title.get(XML_LANG) or "").strip()
+    needs_guess = (not xml_lang) or (
+        xml_lang not in document_langs and not original_langs
+    )
+    if needs_guess:
+        sample = " ".join((node.text or "") for node in body.findall(".//p")).casefold()
+        tokens = re.findall(r"[a-zà-ÿ]+", sample)
+        scores = {"es": 0, "pt": 0, "en": 0}
+        es_words = {
+            "el",
+            "los",
+            "las",
+            "del",
+            "este",
+            "esta",
+            "estos",
+            "estas",
+            "por",
+            "con",
+            "sobre",
+            "entre",
+            "desde",
+        }
+        pt_words = {
+            "não",
+            "nao",
+            "em",
+            "com",
+            "são",
+            "sao",
+            "foi",
+            "pela",
+            "pelo",
+            "dos",
+            "das",
+            "também",
+            "tambem",
+            "os",
+        }
+        en_words = {"the", "and", "of", "with", "this", "from", "that", "which"}
+        for token in tokens:
+            if token in es_words:
+                scores["es"] += 1
+            elif token in pt_words:
+                scores["pt"] += 1
+            elif token in en_words:
+                scores["en"] += 1
+        ranked = sorted(scores, key=scores.get, reverse=True)
+        if scores[ranked[0]] > scores[ranked[1]]:
+            xml_lang = ranked[0]
     if not xml_lang:
         xml_lang = "en"
+    notes = front.find(".//author-notes")
+    if notes is not None:
+        moved = []
+        for fn in list(notes):
+            if (fn.get("specific-use") or "") != "back":
+                continue
+            notes.remove(fn)
+            fn.attrib.pop("specific-use", None)
+            moved.append(fn)
+        if len(notes) == 0 and not (notes.text or "").strip():
+            parent = notes.getparent()
+            if parent is not None:
+                parent.remove(notes)
+        if moved:
+            first = []
+            second = []
+            for fn in moved:
+                label = (fn.findtext("label") or "").strip()
+                if label == "0" and not first:
+                    first.append(fn)
+                else:
+                    second.append(fn)
+            groups = []
+            for batch in (first, second):
+                if not batch:
+                    continue
+                group = etree.Element("fn-group")
+                for fn in batch:
+                    group.append(fn)
+                groups.append(group)
+            ref_list = next(
+                (node for node in back if etree.QName(node).localname == "ref-list"),
+                None,
+            )
+            if ref_list is None:
+                for group in groups:
+                    back.append(group)
+            else:
+                index = list(back).index(ref_list) + 1
+                for offset, group in enumerate(groups):
+                    back.insert(index + offset, group)
 
     tail = []
     for child in list(body):
@@ -102,6 +225,7 @@ def generate_xml_sps(
     article.append(front)
     article.append(body)
     article.append(back)
+    drop_corresp(article)
     xml_bytes = etree.tostring(
         article,
         xml_declaration=True,
