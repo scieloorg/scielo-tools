@@ -72,6 +72,16 @@ class FrontMarkingStatusUiTests(TestCase):
         self.assertIn('data-field="fig_count"', source)
         self.assertIn("data.history", source)
         self.assertIn("data.counts = counts", source)
+        self.assertIn('"volume"', source)
+        self.assertIn('"issue"', source)
+        self.assertIn('"elocation_id"', source)
+        self.assertIn('"subject"', source)
+        self.assertIn('"short_title"', source)
+        self.assertIn('"orcid"', source)
+        self.assertIn('"corresp_email"', source)
+        self.assertIn('"funding_statement"', source)
+        self.assertIn('"funding_source"', source)
+        self.assertIn("dataset.affiliationRow", source)
 
     def test_front_editor_collapses_authors_abstracts_and_keywords(self):
         source = Path("manuscript/static/manuscript/js/front-editor.js").read_text(

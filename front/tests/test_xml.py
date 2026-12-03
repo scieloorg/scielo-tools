@@ -7,6 +7,7 @@ from front.data_utils import (
     get_front_xml,
     parse_marked,
 )
+from front.utils import ITALIC_CLOSE, ITALIC_OPEN
 
 SPS_FRONT_TAGS = {
     "front",
@@ -351,7 +352,7 @@ def test_get_front_xml_emits_history_rev_request_and_pub():
     ]
 
 
-def test_get_front_xml_emits_counts_including_zero():
+def test_get_front_xml_omits_zero_counts():
     xml = get_front_xml(
         {
             "titles": [{"kind": "main", "text": "Title"}],
@@ -367,7 +368,7 @@ def test_get_front_xml_emits_counts_including_zero():
     counts = root.find(".//counts")
     assert counts.find("fig-count").get("count") == "8"
     assert counts.find("table-count").get("count") == "1"
-    assert counts.find("equation-count").get("count") == "0"
+    assert counts.find("equation-count") is None
     assert counts.find("ref-count").get("count") == "23"
 
 
@@ -620,6 +621,14 @@ def test_apply_text_fields_reads_masthead_and_keyword_lines():
     )
     marked = apply_text_fields({"titles": [{"kind": "main", "text": "Title"}]}, text)
     assert marked["journal"]["journal_title"] == "Biota Neotropica"
+    assert marked["volume"] == "26"
+    assert marked["issue"] == "2"
+    assert marked["elocation_id"] == "e20251870"
+    xml = get_front_xml(marked)
+    root = etree.fromstring(xml.encode("utf-8"))
+    assert root.find(".//volume").text == "26"
+    assert root.find(".//issue").text == "2"
+    assert root.find(".//elocation-id").text == "e20251870"
     assert marked["journal"]["journal_ids"] == [{"type": "publisher-id", "value": "bn"}]
     assert marked["keywords"] == [
         {
@@ -645,6 +654,84 @@ def test_apply_text_fields_reads_masthead_and_keyword_lines():
             ],
         },
     ]
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        (
+            "Revista Exemplo 12(3): 10-28, 2024\n",
+            {"volume": "12", "issue": "3", "fpage": "10", "lpage": "28"},
+        ),
+        (
+            "Journal of Things 26 (suppl. 1): e123\n",
+            {"volume": "26", "issue": "suppl 1", "elocation_id": "e123"},
+        ),
+        (
+            "Journal of Things 26(spe): 1-10\n",
+            {"volume": "26", "issue": "spe", "fpage": "1", "lpage": "10"},
+        ),
+        (
+            "Ensayos\nVolume: 41\nNúmero: 1\nPáginas: 53-73\n",
+            {"volume": "41", "issue": "1", "fpage": "53", "lpage": "73"},
+        ),
+        (
+            "Revista\nVolumen: 40\nNúm. 2\n",
+            {"volume": "40", "issue": "2"},
+        ),
+        (
+            "Revista\nIssue: spe1\n",
+            {"issue": "spe1"},
+        ),
+        (
+            "Revista\nvol. 26, n. 1, pp. 10–28\n",
+            {"volume": "26", "issue": "1", "fpage": "10", "lpage": "28"},
+        ),
+        (
+            "Journal. 2026;26(1):e20251828\n",
+            {"volume": "26", "issue": "1", "elocation_id": "e20251828"},
+        ),
+        (
+            "Biota Neotropica 26(1): e20251828, 2026\n"
+            "Como citar: Ribeiro et al. Biota Neotropica 9(4): 1-2.\n",
+            {"volume": "26", "issue": "1", "elocation_id": "e20251828"},
+        ),
+    ],
+)
+def test_apply_text_fields_reads_fascicle_forms(text, expected):
+    marked = apply_text_fields(
+        {"volume": "99", "issue": "9", "elocation_id": "e000", "fpage": "4"},
+        text,
+    )
+    for key in ("volume", "issue", "elocation_id", "fpage", "lpage"):
+        if key in expected:
+            assert marked[key] == expected[key]
+        else:
+            assert key not in marked
+
+
+def test_apply_text_fields_drops_fascicle_absent_from_source():
+    marked = apply_text_fields(
+        {
+            "volume": "99",
+            "issue": "8",
+            "elocation_id": "e1",
+            "fpage": "1",
+            "lpage": "2",
+        },
+        "Título\nAna Silva\n",
+    )
+    assert "volume" not in marked
+    assert "issue" not in marked
+    assert "elocation_id" not in marked
+    assert "fpage" not in marked
+    assert "lpage" not in marked
+
+
+def test_apply_text_fields_ignores_fascicle_inside_abstract():
+    text = "Título\nAna Silva\nAbstract: Birds in Journal 9(4): 1-2, 2020.\n"
+    marked = apply_text_fields({"volume": "3"}, text)
+    assert "volume" not in marked
 
 
 def test_apply_text_fields_reads_journal_name_before_issn():
@@ -1165,6 +1252,53 @@ def test_apply_text_fields_extracts_simple_grant_line():
     assert marked["funding"]["awards"] == [
         {"funding_source": "CNPq", "award_id": "312345/2023-0"}
     ]
+
+
+def test_apply_text_fields_reads_source_front_like_the_fixture():
+    text = (
+        "Biota Neotropica 26(1): e20251828, 2026\n"
+        "www.scielo.br/bn\n"
+        "Article\n"
+        f"{ITALIC_OPEN}Mauritia flexuosa{ITALIC_CLOSE} "
+        "(Buriti) forest description\n"
+        "Título abreviado: Hydro-edaphic effects on buriti forest\n"
+        "Karoline A. F. Ribeiro1*, Leonardo P. Reis1,2\n"
+        "Karoline A.F. Ribeiro - https://orcid.org/0000-0001-5931-4336\n"
+        "1Instituto de Desenvolvimento Sustentável Mamirauá, Tefé, AM, Brasil.\n"
+        "2Universidade Federal Rural da Amazônia, Capitão Poço, PA, Brasil.\n"
+        "*Corresponding author: karolfr@usal.es\n"
+        "https://doi.org/10.1590/1676-0611-BN-2025-1828\n"
+        f"Descrição de floresta de {ITALIC_OPEN}Mauritia flexuosa{ITALIC_CLOSE}\n"
+        "Resumo: Texto do resumo.\n"
+        "Acknowledgments\n"
+        "Support from the Mamirauá Institute for Sustainable Development (IDSM).\n"
+        "Author Contributions\n"
+        "Karoline A. F. Ribeiro: study design\n"
+    )
+    marked = apply_text_fields({}, text)
+    assert marked["categories"] == [
+        {"subj_group_type": "heading", "subject": "Article"}
+    ]
+    assert marked["article_ids"] == [
+        {"pub_id_type": "doi", "value": "10.1590/1676-0611-BN-2025-1828"}
+    ]
+    assert marked["authors"][0]["given_names"] == "Karoline A. F."
+    assert marked["authors"][0]["surname"] == "Ribeiro"
+    assert marked["authors"][0]["corresp"] is True
+    assert marked["authors"][0]["orcid"] == "0000-0001-5931-4336"
+    assert marked["authors"][1]["affiliations"] == ["aff1", "aff2"]
+    assert marked["author_notes"]["corresp"]["email"] == "karolfr@usal.es"
+    assert marked["titles"][1]["kind"] == "alt"
+    assert marked["titles"][2]["language"] == "pt"
+    assert "IDSM" in marked["funding"]["awards"][0]["funding_source"]
+    xml = get_front_xml(marked)
+    root = etree.fromstring(xml.encode("utf-8"))
+    assert root.find(".//article-title/italic").text == "Mauritia flexuosa"
+    assert root.find(".//trans-title/italic").text == "Mauritia flexuosa"
+    assert root.find(".//alt-title").text == "Hydro-edaphic effects on buriti forest"
+    assert root.find(".//email").text == "karolfr@usal.es"
+    assert root.find(".//xref[@ref-type='corresp']").text == "*"
+    assert root.find(".//funding-source").text.startswith("Mamirauá Institute")
 
 
 def test_apply_text_fields_maps_barroalto_credit_roles():

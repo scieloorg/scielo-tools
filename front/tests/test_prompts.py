@@ -41,6 +41,7 @@ def test_prompt_instructs_particles_dates_city_and_no_default_subject():
     assert "Never paste funding into JSON" in system
     assert "issns: omit this key" in system
     assert "Never paste ISSN values into JSON" in system
+    assert "Volume/Número/Páginas lines are copied from the source" in system
     assert "Never paste abstract text" in system
     assert "permissions: omit this key" in system
     assert "Creative Commons license lines are copied" in system
@@ -132,6 +133,9 @@ def test_few_shot_shows_particles_two_authors_city_and_funding():
         "month": "11",
         "year": "2024",
     }
+    assert "volume" not in marked
+    assert "issue" not in marked
+    assert "elocation_id" not in marked
     assert "funding" not in marked
     assert "permissions" not in marked
     assert "Original Article" in user
