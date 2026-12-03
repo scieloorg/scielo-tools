@@ -1,4 +1,5 @@
 from django.contrib.auth import get_user_model
+from django.contrib.auth.models import Permission
 from django.core.files.base import ContentFile
 from django.test import RequestFactory, TestCase
 from django.urls import reverse
@@ -39,12 +40,12 @@ class AdminSearchTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertContains(
             response,
-            'placeholder="Pesquisar por manuscritos, documentos(docx), imagens"',
+            'placeholder="Pesquisar por documentos, docx, imagens"',
         )
         self.assertContains(response, f'action="{self.search_url}"')
         self.assertNotContains(response, manuscript.title)
-        self.assertNotContains(response, "Manuscripts (")
-        self.assertNotContains(response, "No manuscripts found.")
+        self.assertNotContains(response, "Documentos (")
+        self.assertNotContains(response, "Nenhum documento encontrado.")
 
     def test_search_returns_manuscripts_images_and_documents_only(self):
         term = "UniqueSearchTerm"
@@ -111,10 +112,10 @@ class AdminSearchTests(TestCase):
         Manuscript.objects.create(title="Other manuscript")
         response = self.client.get(self.search_url, {"q": "zzznomatch"})
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, "Manuscripts (0)")
+        self.assertContains(response, "Documentos (0)")
         self.assertContains(response, "Images (0)")
         self.assertContains(response, "Documents (0)")
-        self.assertContains(response, "No manuscripts found.")
+        self.assertContains(response, "Nenhum documento encontrado.")
         self.assertContains(response, "No images found.")
         self.assertContains(response, "No documents found.")
         self.assertNotContains(response, "Other manuscript")
@@ -137,3 +138,20 @@ class AdminSearchTests(TestCase):
         html = response.content.decode()
         self.assertIn(self.search_url, html)
         self.assertNotIn(reverse("wagtailadmin_pages:search"), html)
+
+    def test_search_hides_another_users_manuscript(self):
+        owner = User.objects.create_user(
+            username="owner", email="owner@example.com", password="secret"
+        )
+        owner.user_permissions.add(
+            *Permission.objects.filter(
+                codename__in=["access_admin", "view_manuscript", "change_manuscript"]
+            )
+        )
+        Manuscript.objects.create(title="SharedTerm mine", creator=owner)
+        Manuscript.objects.create(title="SharedTerm theirs", creator=self.user)
+        self.client.force_login(owner)
+        response = self.client.get(self.search_url, {"q": "SharedTerm"})
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "SharedTerm mine")
+        self.assertNotContains(response, "SharedTerm theirs")

@@ -546,21 +546,29 @@ def test_get_front_xml_always_emits_cc_by_40_permissions():
     )
 
 
-def test_get_front_xml_ignores_marked_license_text():
+def test_get_front_xml_uses_marked_license_text():
     xml = get_front_xml(
         {
             "titles": [{"kind": "main", "text": "Title"}],
             "permissions": {
                 "license_href": "https://creativecommons.org/licenses/by-nc/4.0/",
-                "license_p": "This is an Open Access article.",
+                "license_p": (
+                    "Este es un artículo publicado en acceso abierto bajo una "
+                    "licencia Creative Commons"
+                ),
+                "license_lang": "es",
             },
         }
     )
     root = etree.fromstring(xml.encode("utf-8"))
     license_el = root.find(".//article-meta/permissions/license")
+    xml_lang = "{http://www.w3.org/XML/1998/namespace}lang"
     xlink_href = "{http://www.w3.org/1999/xlink}href"
-    assert license_el.get(xlink_href) == "https://creativecommons.org/licenses/by/4.0/"
-    assert "properly cited" in license_el.find("license-p").text
+    assert license_el.get(xlink_href) == (
+        "https://creativecommons.org/licenses/by-nc/4.0/"
+    )
+    assert license_el.get(xml_lang) == "es"
+    assert "licencia Creative Commons" in license_el.find("license-p").text
 
 
 def test_get_front_xml_omits_missing_optional_tags():
@@ -852,10 +860,12 @@ def test_apply_text_fields_fills_issn_abstracts_and_affiliations():
     )
     marked = apply_text_fields({}, text)
     assert marked["journal"]["issns"] == [{"pub_type": "epub", "value": "1676-0611"}]
-    assert marked["abstracts"][0]["kind"] == "main"
+    assert marked["abstracts"][0]["kind"] == "translated"
+    assert marked["abstracts"][0]["language"] == "en"
     assert marked["abstracts"][0]["text"].startswith("First sentence")
     assert "Second sentence stays" in marked["abstracts"][0]["text"]
-    assert marked["abstracts"][1]["language"] == "pt"
+    assert marked["abstracts"][1]["kind"] == "main"
+    assert marked["abstracts"][1]["title"] == "Resumo"
     assert "Segunda frase permanece" in marked["abstracts"][1]["text"]
     affs = marked["affiliations"]
     assert [item["id"] for item in affs] == ["aff1", "aff2", "aff3", "aff4"]
@@ -1291,6 +1301,42 @@ def test_apply_text_fields_reads_source_front_like_the_fixture():
     assert root.find(".//funding-source").text.startswith("Mamirauá Institute")
 
 
+def test_apply_text_fields_maps_barroalto_credit_roles():
+    text = (
+        "Title\n"
+        "Author Contributions\n"
+        "Lina Varejão: conceptualization\n"
+        "Pedro Lamego: formal analysis\n"
+        "Nara Quitanda: data curation\n"
+        "Caio Besouro: investigation\n"
+        "Helena Moringa: writing original draft\n"
+        "Ivo Candeia: writing review and editing\n"
+    )
+    authors = [
+        {"given_names": "Lina", "surname": "Varejão"},
+        {"given_names": "Pedro", "surname": "Lamego"},
+        {"given_names": "Nara", "surname": "Quitanda"},
+        {"given_names": "Caio", "surname": "Besouro"},
+        {"given_names": "Helena", "surname": "Moringa"},
+        {"given_names": "Ivo", "surname": "Candeia"},
+    ]
+    marked = apply_text_fields({"authors": authors}, text)
+    xml = get_front_xml(marked)
+    root = etree.fromstring(xml.encode("utf-8"))
+    roles = [
+        contrib.find("role").get("content-type")
+        for contrib in root.findall(".//contrib")
+    ]
+    assert roles == [
+        "https://credit.niso.org/contributor-roles/conceptualization/",
+        "https://credit.niso.org/contributor-roles/formal-analysis/",
+        "https://credit.niso.org/contributor-roles/data-curation/",
+        "https://credit.niso.org/contributor-roles/investigation/",
+        "https://credit.niso.org/contributor-roles/writing-original-draft/",
+        "https://credit.niso.org/contributor-roles/writing-review-editing/",
+    ]
+
+
 def test_apply_text_fields_reads_author_contributions_and_editorial_notes():
     text = (
         "Biota Neotropica\n"
@@ -1359,6 +1405,138 @@ def test_apply_text_fields_reads_inline_editor_and_correspondence():
     assert marked["author_notes"]["fns"][0]["text"].startswith("Bruno Araujo")
 
 
+def test_apply_text_fields_replaces_invented_corresp_with_source():
+    marked = apply_text_fields(
+        {"author_notes": {"corresp": "* Correspondence: lina@example.com"}},
+        "Title\nCorrespondence to\nBelém, PA\ne-mail: author@example.com\n",
+    )
+    assert marked["author_notes"]["corresp"] == "Belém, PA e-mail: author@example.com"
+    assert "lina@example.com" not in marked["author_notes"]["corresp"]
+
+
+def test_apply_text_fields_drops_corresp_absent_from_text():
+    marked = apply_text_fields(
+        {
+            "authors": [
+                {
+                    "given_names": "Lina",
+                    "surname": "Varejão",
+                    "corresp": True,
+                }
+            ],
+            "author_notes": {"corresp": "Lina Varejão, Rua do Forno 40."},
+        },
+        "Title\nResumo: Texto do resumo.\n",
+    )
+    assert "corresp" not in (marked.get("author_notes") or {})
+    assert not marked["authors"][0].get("corresp")
+
+
+def test_apply_text_fields_drops_invented_email_absent_from_text():
+    marked = apply_text_fields(
+        {
+            "authors": [
+                {
+                    "given_names": "Lina",
+                    "surname": "Varejão",
+                    "email": "lina@example.com",
+                }
+            ],
+            "affiliations": [
+                {
+                    "id": "aff1",
+                    "orgname": "Instituto",
+                    "email": "lina@example.com",
+                }
+            ],
+        },
+        "Title\nLina Varejão\n1 Instituto de Cerâmica de Barroalto.\n",
+    )
+    assert "email" not in marked["authors"][0]
+    assert "email" not in marked["affiliations"][0]
+
+
+def test_apply_text_fields_reads_correspondence_on_same_line():
+    text = (
+        "Title\n"
+        "Correspondência para: Lina Varejão, Rua do Forno 40. "
+        "lina.varejao@barroalto.example\n"
+        "Resumo: Texto do resumo.\n"
+    )
+    marked = apply_text_fields({}, text)
+    assert "Lina Varejão" in marked["author_notes"]["corresp"]
+    assert "lina.varejao@barroalto.example" in marked["author_notes"]["corresp"]
+
+
+def test_apply_text_fields_reads_abbrev_and_journal_id():
+    text = (
+        "Ensayos. Revista de la facultad de educación de Albacete\n"
+        "https://www.scielo.br/j/ensayos\n"
+        "Título abreviado: Ensayos\n"
+        "ISSN 0214-4824 (print)\n"
+        "ISSN 2171-9098 (online)\n"
+    )
+    marked = apply_text_fields({}, text)
+    journal = marked["journal"]
+    assert journal["abbrev_journal_title"] == "Ensayos"
+    assert journal["journal_ids"] == [{"type": "publisher-id", "value": "ensayos"}]
+    assert journal["journal_title"].startswith("Ensayos. Revista")
+    assert journal["issns"] == [
+        {"pub_type": "ppub", "value": "0214-4824"},
+        {"pub_type": "epub", "value": "2171-9098"},
+    ]
+    xml = get_front_xml(marked)
+    root = etree.fromstring(xml.encode("utf-8"))
+    assert root.find(".//abbrev-journal-title").text == "Ensayos"
+
+
+def test_apply_text_fields_reads_volume_issue_and_pages():
+    text = (
+        "Title\n"
+        "Publisher: Instituto de Cerâmica de Barroalto\n"
+        "Volume: 12\n"
+        "Número: 1\n"
+        "Páginas: 10-28\n"
+    )
+    marked = apply_text_fields({}, text)
+    assert marked["journal"]["publisher_name"] == "Instituto de Cerâmica de Barroalto"
+    assert marked["volume"] == "12"
+    assert marked["issue"] == "1"
+    assert marked["fpage"] == "10"
+    assert marked["lpage"] == "28"
+
+
+def test_get_front_xml_omits_invented_corresp():
+    xml = get_front_xml(
+        {
+            "titles": [{"kind": "main", "text": "Title"}],
+            "authors": [
+                {
+                    "given_names": "Lina",
+                    "surname": "Varejão",
+                    "affiliations": ["aff1"],
+                    "corresp": True,
+                    "email": "lina@example.com",
+                },
+                {
+                    "given_names": "Pedro",
+                    "surname": "Lamego",
+                    "affiliations": ["aff1"],
+                },
+            ],
+            "affiliations": [{"id": "aff1", "label": "1", "orgname": "Instituto"}],
+            "author_notes": {
+                "corresp": "* Correspondence: lina@example.com",
+            },
+        }
+    )
+    root = etree.fromstring(xml.encode("utf-8"))
+    assert root.find(".//corresp") is None
+    assert root.find('.//xref[@ref-type="corresp"]') is None
+    assert "lina@example.com" not in xml
+    assert "Correspondence" not in xml
+
+
 def test_get_front_xml_renders_structured_author_notes():
     xml = get_front_xml(
         {
@@ -1382,8 +1560,8 @@ def test_get_front_xml_renders_structured_author_notes():
     )
     root = etree.fromstring(xml.encode("utf-8"))
     notes = root.find(".//author-notes")
-    corresp = notes.find("corresp")
-    assert corresp.get("id") == "c01"
+    assert notes.find("corresp") is None
+    assert "ana@example.com" not in xml
     edited = notes.find('fn[@fn-type="edited-by"]')
     assert edited.find("label").text == "Associate Editor"
     assert edited.find("p").text == "Alexander Vibrans"
@@ -1412,7 +1590,314 @@ def test_get_front_xml_omits_fn_without_fn_type():
     assert [fn.get("fn-type") for fn in notes.findall("fn")] == ["coi-statement"]
 
 
+def test_apply_text_fields_marks_brazil_state_from_city():
+    text = (
+        "1 Universidade de São Paulo, Faculdade de Economia, São Paulo, Brasil.\n"
+        "2 Instituto de Pesquisa Econômica Aplicada, Brasília, Brasil."
+    )
+    marked = apply_text_fields({}, text)
+    affs = marked["affiliations"]
+    assert affs[0]["city"] == "São Paulo"
+    assert affs[0]["state"] == "SP"
+    assert affs[0]["orgdiv1"] == "Faculdade de Economia"
+    assert affs[1]["city"] == "Brasília"
+    assert affs[1]["state"] == "DF"
+
+
+def test_apply_text_fields_strips_period_from_award_id():
+    text = (
+        "Funding\n"
+        "This study was supported by CNPq 123456/2024-0 and FAPESP 2024/12345-6."
+    )
+    marked = apply_text_fields({}, text)
+    awards = marked["funding"]["awards"]
+    assert {"funding_source": "FAPESP", "award_id": "2024/12345-6"} in awards
+    assert {"funding_source": "CNPq", "award_id": "123456/2024-0"} in awards
+
+
+def test_apply_text_fields_links_numbered_author_to_affiliation():
+    text = (
+        "Ana Souza 1, https://orcid.org/0000-0002-1825-0097\n"
+        "Bruno Lima 2, https://orcid.org/0000-0001-5109-3700\n"
+        "1 Universidade de São Paulo, Faculdade de Economia, São Paulo, Brasil.\n"
+        "2 Instituto de Pesquisa Econômica Aplicada, Brasília, Brasil.\n"
+        "Author contributions\n"
+        "Ana Souza: Conceptualization; Writing – original draft\n"
+        "Bruno Lima: Formal analysis; Writing – review & editing\n"
+    )
+    marked = apply_text_fields(
+        {
+            "authors": [
+                {"given_names": "Ana", "surname": "Souza"},
+                {"given_names": "Bruno", "surname": "Lima"},
+            ]
+        },
+        text,
+    )
+    assert marked["authors"][0]["affiliations"] == ["aff1"]
+    assert marked["authors"][1]["affiliations"] == ["aff2"]
+    assert marked["authors"][0]["roles"] == [
+        "Conceptualization",
+        "Writing – original draft",
+    ]
+
+
+def test_sample_front_xml_covers_validation_dates_roles_and_funding():
+    text = (
+        "Revista de Economia Pública\n"
+        "ISSN 1234-5678\n"
+        "Redistribution, tax sharing and inter-regional spillovers\n"
+        "Ana Souza 1, https://orcid.org/0000-0002-1825-0097\n"
+        "Bruno Lima 2, https://orcid.org/0000-0001-5109-3700\n"
+        "1 Universidade de São Paulo, Faculdade de Economia, São Paulo, Brasil.\n"
+        "2 Instituto de Pesquisa Econômica Aplicada, Brasília, Brasil.\n"
+        "Received: 12 January 2024.\n"
+        "Accepted: 3 June 2024.\n"
+        "Published: 15 July 2024.\n"
+        "Associate editor: Carla Mendes\n"
+        "Funding\n"
+        "This study was supported by CNPq 123456/2024-0 and FAPESP 2024/12345-6.\n"
+        "Author contributions\n"
+        "Ana Souza: Conceptualization; Writing – original draft\n"
+        "Bruno Lima: Formal analysis; Writing – review & editing\n"
+    )
+    marked = apply_text_fields(
+        {
+            "authors": [
+                {"given_names": "Ana", "surname": "Souza"},
+                {"given_names": "Bruno", "surname": "Lima"},
+            ]
+        },
+        text,
+    )
+    xml = get_front_xml(marked)
+    root = etree.fromstring(xml.encode("utf-8"))
+    pub = root.find(".//pub-date[@date-type='pub']")
+    assert pub.get("publication-format") == "electronic"
+    assert [child.tag for child in pub] == ["day", "month", "year"]
+    assert pub.find("year").text == "2024"
+    collection = root.find(".//pub-date[@date-type='collection']")
+    assert collection.get("publication-format") == "electronic"
+    assert collection.find("year").text == "2024"
+    assert root.find(".//history/date[@date-type='received']") is not None
+    assert root.find(".//history/date[@date-type='accepted']") is not None
+    contribs = root.findall(".//contrib")
+    rids = [contrib.find("xref[@ref-type='aff']").get("rid") for contrib in contribs]
+    assert rids == ["aff1", "aff2"]
+    assert all(contrib.find("role") is not None for contrib in contribs)
+    states = [state.text for state in root.findall(".//aff/addr-line/state")]
+    assert states == ["SP", "DF"]
+    edited = root.find(".//author-notes/fn[@fn-type='edited-by']")
+    assert edited.find("p").text == "Carla Mendes"
+    award_ids = [node.text for node in root.findall(".//award-id")]
+    assert "2024/12345-6" in award_ids
+    assert "123456/2024-0" in award_ids
+
+
+def test_get_front_xml_drops_unknown_affiliation_and_uses_default():
+    xml = get_front_xml(
+        {
+            "titles": [{"kind": "main", "text": "Title"}],
+            "authors": [
+                {"given_names": "Ana", "surname": "Souza", "affiliations": ["zzz"]}
+            ],
+            "affiliations": [{"id": "aff1", "label": "1", "orgname": "USP"}],
+        }
+    )
+    root = etree.fromstring(xml.encode("utf-8"))
+    xref = root.find(".//contrib/xref[@ref-type='aff']")
+    assert xref.get("rid") == "aff1"
+
+
 def test_parse_marked_rejects_invalid_json():
     assert parse_marked("{") is None
     assert parse_marked("") is None
     assert parse_marked(None) is None
+
+
+def test_apply_text_fields_orcid_en_title_state_and_editor():
+    text = (
+        "Revista X\n"
+        "ISSN 9999-0001\n"
+        "Title (en): English title here\n"
+        "Ana Souza1 https://orcid.org/0000-0001-9999-0013, "
+        "Bruno Lima2 https://orcid.org/0000-0001-9999-0021\n"
+        "1 Universidade de Sao Paulo, Departamento de Economia, "
+        "Grupo de Estudos, Sao Paulo, SP, Brasil.\n"
+        "2 Instituto de Pesquisa, Departamento de Dados, "
+        "Grupo Beta, Brasilia, DF, Brasil.\n"
+        "Associate editor: Rita Fornalha\n"
+        "Conflicts of interest\n"
+        "No conflict.\n"
+    )
+    marked = apply_text_fields(
+        {
+            "authors": [
+                {"surname": "Souza", "given_names": "Ana"},
+                {"surname": "Lima", "given_names": "Bruno"},
+            ],
+            "titles": [{"kind": "main", "text": "Titulo PT"}],
+        },
+        text,
+    )
+    assert marked["authors"][0]["orcid"] == "0000-0001-9999-0013"
+    assert marked["authors"][1]["orcid"] == "0000-0001-9999-0021"
+    assert any(
+        item.get("kind") == "translated" and item.get("language") == "en"
+        for item in marked["titles"]
+    )
+    assert marked["affiliations"][0]["state"] == "SP"
+    assert marked["affiliations"][0]["orgdiv1"] == "Departamento de Economia"
+    assert any(fn.get("fn_type") == "edited-by" for fn in marked["author_notes"]["fns"])
+    root = etree.fromstring(get_front_xml(marked).encode("utf-8"))
+    assert len(root.xpath(".//contrib-id[@contrib-id-type='orcid']")) == 2
+    assert root.xpath(".//trans-title-group[@xml:lang='en']/trans-title")
+    assert [node.text for node in root.xpath(".//state")] == ["SP", "DF"]
+
+
+def test_apply_text_fields_spanish_front_matches_ensayos_shape():
+    text = (
+        "Ensayos. Revista de la facultad de educación de Albacete\n"
+        "https://www.scielo.br/j/ensayos\n"
+        "Título abreviado: Ensayos\n"
+        "https://creativecommons.org/licenses/by-nc/4.0/\n"
+        "Este es un artículo publicado en acceso abierto bajo una licencia "
+        "Creative Commons\n"
+        "Resumen: Texto del resumen.\n"
+        "Palabras clave: ciencia; aula\n"
+        "Vanessa Ortega-Quevedo https://orcid.org/0000-0002-5742-4678\n"
+        "Carmela García-Marigómez https://orcid.org/0000-0002-2642-9265\n"
+        "Cristina Gil-Puente https://orcid.org/0000-0001-5794-5564\n"
+        "Rui Marqués Vieira https://orcid.org/0000-0003-0610-6896\n"
+        "1 Universidad Complutense de Madrid, vanessao@ucm.es\n"
+        "CONTRIBUCIONES DE LOS AUTORES: Conceptualización V.O.-Q., C.G.-M., "
+        "C.G.-P. y R.V.; metodología, V.O.-Q. y C.G.-M.; resultados, V.O.-Q. y "
+        "C.G.-M.; conclusiones, V.O.-Q., C.G.-M., C.G.-P. y R.V.; redacción del "
+        "borrador original V.O.-Q. y C.G.-M.; redacción, revisión y edición "
+        "V.O.-Q., C.G.-M., C.G.-P. y R.V.; supervisión, C.G.-M., C.G.-P. y R.V.\n"
+        "Conflicts of interest\n"
+        "CONFLICTO DE INTERESES: no existen conflictos de interés.\n"
+        "Ethics\n"
+        "INFORMACIÓN DE ASPECTOS ÉTICOS: Se han seguido los criterios éticos.\n"
+        "REFERENCIA: Ortega-Quevedo, V. (2026). La opinión.\n"
+        "INFORMACIÓN DE LA DISPONIBILIDAD DE LOS DATOS DEL ESTUDIO: Los datos "
+        "están disponibles previa solicitud a los autores.\n"
+        "FUENTES DE FINANCIACIÓN: este trabajo ha sido financiado por el "
+        "Ministerio de Universidades español (FPU17/00184) (FPU 21/04817) y "
+        "mediante el proyecto EDU2015-64642-R (MINECO/FEDER).\n"
+        "UTILIZACIÓN DE IA GENERATIVA: no se ha utilizado IA generativa.\n"
+    )
+    marked = apply_text_fields(
+        {
+            "authors": [
+                {
+                    "given_names": "Vanessa Ortega-Quevedo",
+                    "surname": "Ortega-Quevedo",
+                    "orcid": "0000-0002-5742-4678",
+                },
+                {
+                    "given_names": "Carmela García-Marigómez",
+                    "surname": "García-Marigómez",
+                    "orcid": "0000-0002-2642-9265",
+                },
+                {
+                    "given_names": "Cristina Gil-Puente",
+                    "surname": "Gil-Puente",
+                    "orcid": "0000-0001-5794-5564",
+                },
+                {
+                    "given_names": "Rui Marqués Vieira",
+                    "surname": "Marqués Vieira",
+                    "orcid": "0000-0003-0610-6896",
+                },
+            ]
+        },
+        text,
+    )
+    assert marked["authors"][0]["given_names"] == "Vanessa"
+    assert marked["authors"][3]["given_names"] == "Rui"
+    assert marked["affiliations"][0]["email"] == "vanessao@ucm.es"
+    assert "city" not in marked["affiliations"][0]
+    assert marked["abstracts"][0]["title"] == "Resumen"
+    assert marked["permissions"]["license_href"] == (
+        "https://creativecommons.org/licenses/by-nc/4.0/"
+    )
+    assert marked["permissions"]["license_lang"] == "es"
+    award = marked["funding"]["awards"][0]
+    assert award["funding_source"] == "Ministerio de Universidades español"
+    assert award["award_ids"] == [
+        "(FPU17/00184) (FPU 21/04817)",
+        "EDU2015-64642-R (MINECO/FEDER)",
+    ]
+    vanessa = marked["authors"][0]["roles"]
+    assert vanessa[0] == {"text": "Conceptualización", "slug": "conceptualization"}
+    assert {"text": "Resultados", "slug": "validation"} in vanessa
+    assert all(role["text"] != "Conclusiones" for role in vanessa)
+    rui = marked["authors"][3]["roles"]
+    assert [role["slug"] for role in rui] == [
+        "conceptualization",
+        "writing-review-editing",
+        "supervision",
+    ]
+    fns = marked["author_notes"]["fns"]
+    by_type = {}
+    for fn in fns:
+        by_type.setdefault(fn["fn_type"], []).append(fn)
+    assert by_type["con"][0]["heading"] == "CONTRIBUCIONES DE LOS AUTORES:"
+    assert "label" not in by_type["con"][0]
+    assert by_type["conflict"][0]["text"].startswith("no existen")
+    assert "Conflicts of Interest" not in str(by_type["conflict"][0])
+    ethics = next(fn for fn in fns if fn.get("label") == "2")
+    assert ethics["specific_use"] == "back"
+    assert ethics["fn_type"] == "other"
+    referencia = next(fn for fn in fns if fn.get("label") == "0")
+    assert referencia["specific_use"] == "back"
+    funding_fn = next(fn for fn in fns if fn["fn_type"] == "financial-disclosure")
+    assert "label" not in funding_fn
+    ai = next(fn for fn in fns if fn.get("label") == "6")
+    assert ai["heading"].startswith("UTILIZACIÓN DE IA")
+    xml = get_front_xml(marked)
+    root = etree.fromstring(xml.encode("utf-8"))
+    assert root.find(".//given-names").text == "Vanessa"
+    assert root.find(".//aff/email").text == "vanessao@ucm.es"
+    assert root.find(".//aff/addr-line") is None
+    bold = root.find(".//author-notes/fn[@fn-type='con']/p/bold")
+    assert bold.text == "CONTRIBUCIONES DE LOS AUTORES:"
+    role = root.find(".//contrib/role")
+    assert role.text == "Conceptualización"
+    assert role.get("content-type").endswith("/conceptualization/")
+    award_ids = root.findall(".//award-id")
+    assert [node.text for node in award_ids] == [
+        "(FPU17/00184) (FPU 21/04817)",
+        "EDU2015-64642-R (MINECO/FEDER)",
+    ]
+
+
+def test_apply_text_fields_reads_variant_note_labels():
+    text = (
+        "https://creativecommons.org/licenses/by-nc/4.0/\n"
+        "Este es un artículo publicado en acceso abierto bajo una licencia "
+        "Creative Commons\n"
+        "Información de la disponibilidad de datos de estudio: no están "
+        "disponibles\n"
+        "Aspectos éticos. No aplica.\n"
+        "Contribuciones de las autoras: L.S.F.: Conceptualización\n"
+        "Conflict of interest: There are no conflicts of interest.\n"
+        "Funding sources: University of Valencia\n"
+        "Use of generative AI: No AI has been used.\n"
+        "REFERENCIA: Autor (2026). Título.\n"
+        "Recibido: 01/01/2026\n"
+    )
+    marked = apply_text_fields({}, text)
+    fns = marked["author_notes"]["fns"]
+    assert [(fn["fn_type"], fn.get("label")) for fn in fns] == [
+        ("other", "1"),
+        ("other", "2"),
+        ("con", None),
+        ("conflict", None),
+        ("financial-disclosure", None),
+        ("other", "6"),
+        ("other", "0"),
+    ]
+    assert fns[1]["text"] == "No aplica."
+    assert marked["permissions"]["license_lang"] == "es"

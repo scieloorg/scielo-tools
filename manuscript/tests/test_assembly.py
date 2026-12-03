@@ -56,6 +56,11 @@ class GenerateXmlSpsTests(TestCase):
         self.assertIn("Sample title", xml)
         self.assertIn("Body paragraph.", xml)
         self.assertIn('specific-use="sps-1.10"', xml)
+        self.assertIn(
+            '<!DOCTYPE article PUBLIC "-//NLM//DTD JATS (Z39.96) Journal '
+            'Publishing DTD v1.1 20151215//EN" "JATS-journalpublishing1.dtd">',
+            xml,
+        )
 
     def test_generate_xml_sps_uses_keyword_language_when_configured_lang_is_translation(
         self,
@@ -106,6 +111,51 @@ class GenerateXmlSpsTests(TestCase):
             "pt",
         )
 
+    def test_generate_xml_sps_uses_spanish_keywords_over_default_pt(self):
+        front = get_front_xml(
+            {
+                "titles": [
+                    {"kind": "main", "text": "Título en español"},
+                    {"kind": "translated", "language": "en", "text": "English title"},
+                ],
+                "keywords": [
+                    {"language": "es", "keywords": ["aula"]},
+                    {"language": "en", "keywords": ["classroom"]},
+                ],
+                "abstracts": [{"kind": "main", "title": "Resumen", "text": "Texto."}],
+                "author_notes": {
+                    "fns": [
+                        {
+                            "fn_type": "other",
+                            "label": "0",
+                            "heading": "REFERENCIA:",
+                            "text": "Cita.",
+                            "specific_use": "back",
+                        },
+                        {
+                            "fn_type": "other",
+                            "label": "1",
+                            "heading": "DATOS:",
+                            "text": "Disponibles.",
+                            "specific_use": "back",
+                        },
+                    ]
+                },
+            }
+        )
+        xml = generate_xml_sps(front, MINIMAL_BODY, MINIMAL_BACK, language="pt")
+        root = etree.fromstring(xml.encode())
+        self.assertEqual(
+            root.get("{http://www.w3.org/XML/1998/namespace}lang"),
+            "es",
+        )
+        groups = root.findall(".//back/fn-group")
+        self.assertEqual(len(groups), 2)
+        self.assertEqual(groups[0].find("fn/label").text, "0")
+        self.assertIsNone(groups[0].find("fn").get("specific-use"))
+        self.assertEqual(groups[1].find("fn/label").text, "1")
+        self.assertIsNone(root.find(".//front//fn-group"))
+
     def test_generate_xml_sps_moves_ack_and_data_availability_to_back(self):
         body = get_body_xml(
             {
@@ -148,3 +198,21 @@ class GenerateXmlSpsTests(TestCase):
         assert children[:3] == ["ack", "sec", "ref-list"]
         assert back_el.find("sec").get("sec-type") == "data-availability"
         assert back_el.find("sec").get("specific-use") == "data-in-article"
+
+    def test_generate_xml_sps_drops_corresp(self):
+        front = (
+            "<front><article-meta><title-group>"
+            "<article-title>Sample title</article-title></title-group>"
+            '<contrib-group><contrib contrib-type="author">'
+            "<name><surname>Varejao</surname><given-names>Lina</given-names></name>"
+            '<xref ref-type="corresp" rid="c01"/>'
+            "</contrib></contrib-group>"
+            "<author-notes>"
+            '<corresp id="c01">Lina Varejao<label>Correspondence</label></corresp>'
+            "</author-notes></article-meta></front>"
+        )
+        xml = generate_xml_sps(front, MINIMAL_BODY, MINIMAL_BACK)
+        root = etree.fromstring(xml.encode())
+        assert root.find(".//corresp") is None
+        assert root.find('.//xref[@ref-type="corresp"]') is None
+        assert root.find(".//author-notes") is None

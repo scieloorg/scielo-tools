@@ -5,20 +5,29 @@ from django.urls import include, path, reverse
 from django.utils.html import format_html
 from django.utils.translation import gettext_lazy as _
 from wagtail import hooks
+from wagtail.admin.menu import Menu, MenuItem, SubmenuMenuItem
 from wagtail.admin.navigation import get_site_for_user
 from wagtail.admin.site_summary import SummaryItem
 from wagtail.admin.ui.tables import Column
 from wagtail.admin.widgets.button import Button, HeaderButton
 from wagtail.snippets.models import register_snippet
-from wagtail.snippets.views.snippets import CreateView, IndexView, SnippetViewSet
+from wagtail.snippets.views.snippets import (
+    CreateView,
+    DeleteView,
+    EditView,
+    IndexView,
+    SnippetViewSet,
+)
 
 from config.menu import get_menu_order
 from manuscript.forms import ManuscriptAdminForm, ManuscriptCreateForm
+from manuscript.journeys import JOURNEYS
 from manuscript.models import (
     ArticleType,
     Manuscript,
     ManuscriptStatus,
     OriginalLanguage,
+    manuscripts_for_user,
 )
 from manuscript.services.intake import (
     ManuscriptIntakeError,
@@ -60,24 +69,36 @@ class ManuscriptCreateView(CreateView):
         if created:
             messages.success(
                 self.request,
-                _("Manuscript “%(title)s” created.") % {"title": manuscript.title},
+                _("Documento “%(title)s” criado.") % {"title": manuscript.title},
             )
         else:
             messages.success(
                 self.request,
-                _("Manuscript “%(title)s” re-marked.") % {"title": manuscript.title},
+                _("Documento “%(title)s” remarcado.") % {"title": manuscript.title},
             )
         return HttpResponseRedirect(
             reverse("manuscript_step_front", args=[manuscript.pk])
         )
 
 
+class ManuscriptOwnerQuerysetMixin:
+    def get_queryset(self):
+        return manuscripts_for_user(self.request.user)
+
+
+class ManuscriptEditView(ManuscriptOwnerQuerysetMixin, EditView):
+    pass
+
+
+class ManuscriptDeleteView(ManuscriptOwnerQuerysetMixin, DeleteView):
+    pass
+
+
 class ManuscriptIndexView(IndexView):
     def get_base_queryset(self):
         return (
-            super()
-            .get_base_queryset()
-            .select_related("source_document", "validation", "sps_package")
+            manuscripts_for_user(self.request.user)
+            .select_related("source_document", "validation", "sps_package", "creator")
             .prefetch_related("marking_runs", "references")
         )
 
@@ -138,6 +159,15 @@ class ManuscriptProgressColumn(Column):
         )
 
 
+class ManuscriptCreatorColumn(Column):
+    def get_value(self, instance):
+        creator = instance.creator
+        if creator is None:
+            return "-"
+        label = (creator.name or "").strip() or creator.get_full_name().strip()
+        return label or creator.get_username()
+
+
 class ManuscriptSourceDocumentColumn(Column):
     def get_value(self, instance):
         doc = super().get_value(instance)
@@ -196,15 +226,18 @@ register_snippet(OriginalLanguageViewSet)
 class ManuscriptViewSet(SnippetViewSet):
     model = Manuscript
     index_view_class = ManuscriptIndexView
+    edit_view_class = ManuscriptEditView
+    delete_view_class = ManuscriptDeleteView
     add_view_class = ManuscriptCreateView
     icon = "manuscript"
     menu_name = "manuscript"
-    menu_label = _("Manuscripts")
+    menu_label = _("Documentos")
     menu_icon = "manuscript"
     menu_order = get_menu_order("manuscript")
     add_to_admin_menu = True
     list_display = (
         "title",
+        ManuscriptCreatorColumn("creator", label=_("Creator")),
         ManuscriptWorkflowColumn("status", label=_("Status")),
         ManuscriptProgressColumn("progress", label=_("Progress")),
         ManuscriptSourceDocumentColumn("source_document", label=_("Source DOCX")),
@@ -229,7 +262,7 @@ class ManuscriptsSummaryItem(SummaryItem):
     def get_context_data(self, parent_context):
         site_name = get_site_for_user(self.request.user)["site_name"]
         return {
-            "total_manuscripts": Manuscript.objects.count(),
+            "total_manuscripts": manuscripts_for_user(self.request.user).count(),
             "site_name": site_name,
         }
 
@@ -262,6 +295,28 @@ def manuscript_admin_js():
     return format_html(
         '<script src="{}" defer></script>',
         static("manuscript/js/wizard.js"),
+    )
+
+
+@hooks.register("register_admin_menu_item")
+def register_journeys_menu_item():
+    menu = Menu(
+        items=[
+            MenuItem(
+                _("Exemplo %(number)s") % {"number": index},
+                reverse("manuscript_journey_detail", args=[journey["slug"]]),
+                name=f"journey-{journey['slug']}",
+                order=index,
+            )
+            for index, journey in enumerate(JOURNEYS, start=1)
+        ]
+    )
+    return SubmenuMenuItem(
+        _("Exemplos de marcação"),
+        menu,
+        name="journeys",
+        icon_name="folder-open-inverse",
+        order=get_menu_order("journeys"),
     )
 
 
