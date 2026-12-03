@@ -106,6 +106,9 @@ def test_api_fills_journal_title_and_keywords_from_source_text(monkeypatch):
     assert data["keywords"][1]["keywords"] == ["flora amazônica", "musgos"]
     assert data["authors"][0]["orcid"] == "0000-0003-1971-0558"
     assert data["authors"][1]["orcid"] == "0009-0005-7077-5260"
+    assert data["volume"] == "26"
+    assert data["issue"] == "2"
+    assert data["elocation_id"] == "e20251870"
 
 
 @pytest.mark.django_db

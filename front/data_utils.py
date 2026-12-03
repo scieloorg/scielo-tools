@@ -14,7 +14,16 @@ from front.models import Front
 from front.utils import (
     ASSOCIATE_EDITOR_INLINE_RE,
     CORRESPONDENCE_HEADING_RE,
+    FASCICLE_CITE_RE,
+    ISSUE_IN_TEXT_RE,
+    ISSUE_LABEL_RE,
+    ITALIC_CLOSE,
+    ITALIC_OPEN,
+    PAGES_IN_TEXT_RE,
+    PAGES_LABEL_RE,
+    VOLUME_LABEL_RE,
     normalize_front_text,
+    strip_front_markup,
 )
 
 logger = logging.getLogger(__name__)
@@ -367,7 +376,7 @@ SKIP_MASTHEAD_LINE_RE = re.compile(
 )
 JOURNAL_TRAILER_RE = re.compile(
     r"(?:"
-    r"\s+\d+\s*\(\s*(?:\d+|suppl\.?\s*\d+)\s*\)\s*:.*"
+    r"\s+\d+\s*\(\s*(?:\d+|suppl\.?\s*\d+|spe\d*|s\d+)\s*\)\s*:.*"
     r"|,\s*vol(?:ume|\.)?\s*\d+.*"
     r"|\s+vol(?:ume|\.)?\s*\d+.*"
     r"|\s*·\s*\d{4}.*"
@@ -588,6 +597,43 @@ EDITORIAL_SECTION_STOP_RE = re.compile(
     re.IGNORECASE,
 )
 AUTHOR_ROLE_LINE_RE = re.compile(r"^([^:]{3,}):\s*(.+)$")
+CATEGORY_LINE_RE = re.compile(
+    r"^(?:articles?|artigos?|original\s+articles?|short\s+communications?|"
+    r"editorials?|reviews?|letters?(?:\s+to\s+the\s+editor)?|"
+    r"comunica[cç][aã]o\s+breve|reseñas?|revis[oõ]es|revis[aã]o)\s*$",
+    re.IGNORECASE,
+)
+SHORT_TITLE_RE = re.compile(
+    r"^(?:t[ií]tulo\s+abreviado|t[ií]tulo\s+breve|short\s+title|running\s+title)"
+    r"\s*:\s*(?P<text>.+)$",
+    re.IGNORECASE,
+)
+BYLINE_PERSON_RE = re.compile(
+    r"^(?P<name>[A-ZÀ-Ý][A-Za-zÀ-ÿ.'’-]*"
+    r"(?:\s+[A-Za-zÀ-ÿ][A-Za-zÀ-ÿ.'’-]*)+)"
+    r"(?P<aff>\d{1,2}(?:,\d{1,2})*)?"
+    r"(?P<star>\*)?$"
+)
+DOI_IN_TEXT_RE = re.compile(r"\b(10\.\d{4,9}/[^\s<>\"']+)", re.IGNORECASE)
+CORRESP_INLINE_RE = re.compile(
+    r"^\*?\s*(?P<label>corresponding\s+author|autor(?:a)?\s+correspondente)"
+    r"\s*:\s*(?P<rest>.*)$",
+    re.IGNORECASE,
+)
+EMAIL_RE = re.compile(r"[\w.+-]+@[\w.-]+\.\w+")
+ACK_FUNDING_RE = re.compile(
+    r"^(?:acknowledg(?:e?ments?)?|agradecimentos?)\s*:?\s*$",
+    re.IGNORECASE,
+)
+FUNDING_AGENCY_RE = re.compile(
+    r"\((?P<acro>[A-Z][A-Za-z0-9]{1,16}(?:[/-][A-Za-z0-9]{1,16})*)\)"
+)
+FUNDING_INSTITUTION_RE = re.compile(
+    r"\b(?:Institute|Instituto|University|Universidade|Fundação|Fundacao|"
+    r"Conselho|Council|Ministry|Ministério|Ministerio)\b",
+    re.IGNORECASE,
+)
+FUNDING_NAME_MIDDLE = {"de", "da", "do", "das", "dos", "del", "of", "for", "the", "and"}
 NAME_PARTICLES = frozenset({"de", "da", "do", "dos", "das", "del"})
 DOI_PREFIXES = (
     "https://doi.org/",
@@ -613,6 +659,52 @@ def _text_el(parent, tag, value, attrib=None):
         return None
     element = etree.SubElement(parent, tag, attrib=attrib or {})
     element.text = str(value).strip()
+    return element
+
+
+def _append_mixed(parent, tag, value, attrib=None):
+    if _blank(strip_front_markup(value)):
+        return None
+    element = etree.SubElement(parent, tag, attrib=attrib or {})
+    text = str(value).strip()
+    if ITALIC_OPEN not in text and ITALIC_CLOSE not in text:
+        element.text = text
+        return element
+    parts = re.split(f"({re.escape(ITALIC_OPEN)}|{re.escape(ITALIC_CLOSE)})", text)
+    italic = False
+    chunks = []
+    current = []
+    for part in parts:
+        if part == ITALIC_OPEN:
+            if current and not italic:
+                chunks.append((False, "".join(current)))
+            current = []
+            italic = True
+            continue
+        if part == ITALIC_CLOSE:
+            if current and italic:
+                chunks.append((True, "".join(current)))
+            current = []
+            italic = False
+            continue
+        current.append(part)
+    if current:
+        chunks.append((italic, "".join(current)))
+    started = False
+    last = None
+    for is_italic, chunk in chunks:
+        if not chunk:
+            continue
+        if is_italic:
+            last = etree.SubElement(element, "italic")
+            last.text = chunk
+            started = True
+            continue
+        if not started:
+            element.text = chunk
+        elif last is not None:
+            last.tail = (last.tail or "") + chunk
+        started = True
     return element
 
 
@@ -809,9 +901,9 @@ def _append_abstract(parent, tag, item, with_lang=False):
                 continue
             sec = etree.SubElement(node, "sec")
             _text_el(sec, "title", section.get("title"))
-            _text_el(sec, "p", section.get("text"))
+            _append_mixed(sec, "p", section.get("text"))
     elif not _blank(text):
-        _text_el(node, "p", text)
+        _append_mixed(node, "p", text)
 
 
 def parse_marked(choice):
@@ -889,9 +981,10 @@ def journal_acronym_from_text(text):
 
 def apply_text_fields(data, front_text):
     marked = dict(data) if isinstance(data, dict) else {}
-    lines = [
+    raw_lines = [
         line.strip() for line in str(front_text or "").splitlines() if line.strip()
     ]
+    lines = [strip_front_markup(line) for line in raw_lines]
     journal_title = None
     for index, line in enumerate(lines[:8]):
         if SKIP_MASTHEAD_LINE_RE.match(line):
@@ -927,6 +1020,75 @@ def apply_text_fields(data, front_text):
             journal_ids.append({"type": "publisher-id", "value": acronym})
             journal["journal_ids"] = journal_ids
             marked["journal"] = journal
+    fascicle_lines = []
+    for line in lines[:40]:
+        if ABSTRACT_START_RE.match(line):
+            break
+        fascicle_lines.append(line)
+    fascicle = {}
+    for line in fascicle_lines:
+        cite = FASCICLE_CITE_RE.search(line)
+        if cite:
+            if not fascicle.get("cited"):
+                fascicle["cited"] = True
+                fascicle["volume"] = cite.group("volume")
+                fascicle["issue"] = cite.group("issue")
+                loc = cite.group("loc")
+                if loc[:1].lower() == "e":
+                    fascicle["elocation_id"] = "e" + loc[1:]
+                    fascicle.pop("fpage", None)
+                    fascicle.pop("lpage", None)
+                else:
+                    fpage, lpage = re.split(r"[-–—]", loc, maxsplit=1)
+                    fascicle["fpage"] = fpage.strip()
+                    fascicle["lpage"] = lpage.strip()
+                    fascicle.pop("elocation_id", None)
+            continue
+        if fascicle.get("cited"):
+            continue
+        label = VOLUME_LABEL_RE.match(line)
+        if label:
+            if "volume" not in fascicle:
+                fascicle["volume"] = label.group("volume")
+            rest = label.group("rest") or ""
+            issue = ISSUE_IN_TEXT_RE.search(rest)
+            if issue and "issue" not in fascicle:
+                fascicle["issue"] = issue.group("issue")
+            pages = PAGES_IN_TEXT_RE.search(rest)
+            if pages and "fpage" not in fascicle and "elocation_id" not in fascicle:
+                fascicle["fpage"] = pages.group("fpage")
+                fascicle["lpage"] = pages.group("lpage")
+            continue
+        issue_line = ISSUE_LABEL_RE.match(line)
+        if issue_line and "issue" not in fascicle:
+            fascicle["issue"] = issue_line.group("issue")
+            continue
+        pages_line = PAGES_LABEL_RE.match(line)
+        if pages_line and "fpage" not in fascicle and "elocation_id" not in fascicle:
+            fascicle["fpage"] = pages_line.group("fpage")
+            fascicle["lpage"] = pages_line.group("lpage")
+    fascicle.pop("cited", None)
+    if fascicle.get("issue"):
+        raw_issue = re.sub(r"\s+", " ", fascicle["issue"]).strip(" .")
+        suppl = re.fullmatch(r"suppl\.?\s*(\d+)?", raw_issue, re.IGNORECASE)
+        if suppl:
+            fascicle["issue"] = (
+                "suppl" if not suppl.group(1) else f"suppl {suppl.group(1)}"
+            )
+        elif re.fullmatch(r"spe\d*", raw_issue, re.IGNORECASE):
+            fascicle["issue"] = raw_issue.lower()
+        else:
+            fascicle["issue"] = raw_issue
+    for key in ("volume", "issue", "elocation_id", "fpage", "lpage"):
+        if fascicle.get(key):
+            marked[key] = fascicle[key]
+        else:
+            marked.pop(key, None)
+    if marked.get("elocation_id"):
+        marked.pop("fpage", None)
+        marked.pop("lpage", None)
+    elif marked.get("fpage"):
+        marked.pop("elocation_id", None)
     groups = []
     for line in lines:
         match = KEYWORD_LINE_RE.match(line)
@@ -953,6 +1115,146 @@ def apply_text_fields(data, front_text):
         groups.append({"language": language, "title": title, "keywords": words})
     if groups:
         marked["keywords"] = groups
+    category_label = None
+    for line in lines[:15]:
+        if CATEGORY_LINE_RE.match(line):
+            folded = re.sub(r"\s+", " ", line).strip().lower()
+            if folded in {"article", "articles"}:
+                category_label = "Article"
+            elif folded in {"artigo", "artigos"}:
+                category_label = "Artigo"
+            else:
+                small = {"to", "the", "de", "da", "do", "del"}
+                category_label = " ".join(
+                    word if word.lower() in small else word.capitalize()
+                    for word in line.split()
+                )
+            break
+    if category_label:
+        marked["categories"] = [
+            {"subj_group_type": "heading", "subject": category_label}
+        ]
+    else:
+        marked.pop("categories", None)
+    source_titles = []
+    short_title = None
+    for index, line in enumerate(lines[:30]):
+        short = SHORT_TITLE_RE.match(line)
+        if not short:
+            continue
+        raw_short = SHORT_TITLE_RE.match(raw_lines[index])
+        short_text = raw_short.group("text") if raw_short else short.group("text")
+        short_title = short_text.strip()
+        break
+    main_index = None
+    for index, line in enumerate(lines[:15]):
+        if not CATEGORY_LINE_RE.match(line):
+            continue
+        for follow in range(index + 1, min(len(lines), index + 6)):
+            candidate = lines[follow]
+            if (
+                not candidate
+                or len(candidate) < 12
+                or SHORT_TITLE_RE.match(candidate)
+                or ABSTRACT_START_RE.match(candidate)
+                or KEYWORD_LINE_RE.match(candidate)
+                or ISSN_OR_URL_RE.match(candidate)
+                or candidate.lower().startswith("lista de autor")
+                or AFF_LINE_RE.match(candidate)
+                or CORRESP_INLINE_RE.match(candidate)
+                or DOI_IN_TEXT_RE.search(candidate)
+            ):
+                continue
+            main_index = follow
+            break
+        break
+    if main_index is not None:
+        source_titles.append({"kind": "main", "text": raw_lines[main_index].strip()})
+    if short_title:
+        source_titles.append({"kind": "alt", "text": short_title})
+    for index, line in enumerate(lines):
+        translated = re.match(r"^(resumo|resumen)\b", line, re.IGNORECASE)
+        if not translated:
+            continue
+        previous = index - 1
+        while previous >= 0 and not lines[previous].strip():
+            previous -= 1
+        if previous < 0 or previous == main_index:
+            break
+        candidate = lines[previous]
+        if (
+            len(candidate) < 12
+            or SHORT_TITLE_RE.match(candidate)
+            or KEYWORD_LINE_RE.match(candidate)
+            or ABSTRACT_START_RE.match(candidate)
+            or CATEGORY_LINE_RE.match(candidate)
+        ):
+            break
+        language = "pt" if translated.group(1).lower() == "resumo" else "es"
+        source_titles.append(
+            {
+                "kind": "translated",
+                "language": language,
+                "text": raw_lines[previous].strip(),
+            }
+        )
+        break
+    if source_titles:
+        marked["titles"] = source_titles
+    found_dois = []
+    doi_text = "\n".join(lines)
+    for match in DOI_IN_TEXT_RE.finditer(doi_text):
+        value = _normalize_doi(match.group(1))
+        if value and value not in found_dois:
+            found_dois.append(value)
+    article_ids = []
+    for item in marked.get("article_ids") or []:
+        if not isinstance(item, dict):
+            continue
+        kind = str(item.get("pub_id_type") or "").strip()
+        value = str(item.get("value") or "").strip()
+        if kind == "doi" or not value or value not in doi_text:
+            continue
+        article_ids.append(item)
+    for value in found_dois:
+        article_ids.append({"pub_id_type": "doi", "value": value})
+    if article_ids:
+        marked["article_ids"] = article_ids
+    else:
+        marked.pop("article_ids", None)
+    byline_authors = []
+    for line in lines:
+        parts = [
+            part.strip(" .")
+            for part in re.split(r"\s*(?:,|&)\s+|\s+\band\b\s+", line)
+            if part.strip(" .")
+        ]
+        persons = []
+        for part in parts:
+            person = BYLINE_PERSON_RE.match(part)
+            if not person:
+                persons = []
+                break
+            persons.append(person)
+        if len(persons) < 2 or not any(person.group("aff") for person in persons):
+            continue
+        for person in persons:
+            tokens = person.group("name").split()
+            item = {
+                "contrib_type": "author",
+                "given_names": " ".join(tokens[:-1]),
+                "surname": tokens[-1],
+            }
+            if person.group("aff"):
+                item["affiliations"] = [
+                    f"aff{label}" for label in person.group("aff").split(",")
+                ]
+            if person.group("star"):
+                item["corresp"] = True
+            byline_authors.append(item)
+        break
+    if byline_authors:
+        marked["authors"] = byline_authors
     authors = [
         dict(item) for item in (marked.get("authors") or []) if isinstance(item, dict)
     ]
@@ -1054,7 +1356,15 @@ def apply_text_fields(data, front_text):
         chunks = []
         body = match.group(2).strip()
         if body:
-            chunks.append(body)
+            raw_body = re.sub(
+                rf"^(?:{re.escape(ITALIC_OPEN)})?(?:abstract|resumo|resumen)"
+                rf"(?:{re.escape(ITALIC_CLOSE)})?\s*:?\s*",
+                "",
+                raw_lines[index],
+                count=1,
+                flags=re.IGNORECASE,
+            )
+            chunks.append(raw_body.strip())
         index += 1
         while index < len(lines):
             nxt = lines[index]
@@ -1064,7 +1374,7 @@ def apply_text_fields(data, front_text):
                 or ABSTRACT_STOP_RE.match(nxt)
             ):
                 break
-            chunks.append(nxt)
+            chunks.append(raw_lines[index])
             index += 1
         text = " ".join(chunks).strip()
         if not text:
@@ -1317,6 +1627,17 @@ def apply_text_fields(data, front_text):
         for line in lines:
             if SIMPLE_FUNDING_AWARD_RE.search(line) and not KEYWORD_LINE_RE.match(line):
                 funding_lines.append(line)
+    if not funding_lines:
+        capture_ack = False
+        for line in lines:
+            if ACK_FUNDING_RE.match(line):
+                capture_ack = True
+                continue
+            if not capture_ack:
+                continue
+            if FUNDING_STOP_RE.match(line) or EDITORIAL_SECTION_STOP_RE.match(line):
+                break
+            funding_lines.append(line)
     funding_statement = " ".join(funding_lines).strip()
     if funding_statement:
         awards = []
@@ -1353,6 +1674,41 @@ def apply_text_fields(data, front_text):
                     continue
                 seen_awards.add(key)
                 awards.append({"funding_source": "CAPES", "award_id": award_id})
+        for match in FUNDING_AGENCY_RE.finditer(funding_statement):
+            acro = match.group("acro")
+            before = funding_statement[: match.start()]
+            cut = max(before.rfind(". "), before.rfind(") "))
+            clause = before[cut + 2 :] if cut >= 0 else before
+            clause = re.split(r"\s+\band\b\s+", clause)[-1].strip(" ,;:")
+            found = FUNDING_INSTITUTION_RE.search(clause)
+            if not found:
+                continue
+            prefix = []
+            for word in reversed(clause[: found.start()].split()):
+                token = word.strip(",;")
+                if token[:1].isupper() or token.lower() in FUNDING_NAME_MIDDLE:
+                    prefix.insert(0, token)
+                else:
+                    break
+            while prefix and prefix[0].lower() in {
+                "the",
+                "a",
+                "an",
+                "and",
+                "for",
+                "of",
+            }:
+                prefix.pop(0)
+            tail = clause[found.start() :].strip(" ,;:")
+            if any(char.isdigit() for char in acro):
+                continue
+            source = f"{' '.join(prefix + [tail])} ({acro})"
+            key = (source, "")
+            already = any(acro in item["funding_source"] for item in awards)
+            if key in seen_awards or already:
+                continue
+            seen_awards.add(key)
+            awards.append({"funding_source": source})
         financed = re.search(
             r"\b(?:financiado por|financed by|supported by|"
             r"este trabalho foi apoiado por|apoiado por)\s+",
@@ -1394,6 +1750,8 @@ def apply_text_fields(data, front_text):
             "awards": awards,
             "funding_statement": funding_statement,
         }
+    else:
+        marked.pop("funding", None)
     spanish_notes = []
     consumed_note_lines = set()
     note_index = 0
@@ -1453,6 +1811,31 @@ def apply_text_fields(data, front_text):
     capture_ethics = False
     for line_index, line in enumerate(lines):
         if line_index in consumed_note_lines:
+            continue
+        inline_corresp = CORRESP_INLINE_RE.match(line)
+        if inline_corresp:
+            email = EMAIL_RE.search(inline_corresp.group("rest") or "")
+            label = inline_corresp.group("label").strip()
+            if label.lower().startswith("autor"):
+                label = "*Autor correspondente:"
+            else:
+                label = "*Corresponding author:"
+            notes = (
+                dict(marked["author_notes"])
+                if isinstance(marked.get("author_notes"), dict)
+                else {}
+            )
+            if _blank(notes.get("corresp")):
+                notes["corresp"] = {
+                    "label": label,
+                    "email": email.group(0) if email else "",
+                }
+                marked["author_notes"] = notes
+            capture_contrib = False
+            capture_editor = False
+            capture_coi = False
+            capture_ethics = False
+            capture_corresp = False
             continue
         inline_editor = ASSOCIATE_EDITOR_INLINE_RE.match(line)
         if inline_editor and not associate_editor_name:
@@ -1731,10 +2114,15 @@ def apply_text_fields(data, front_text):
         if isinstance(marked.get("author_notes"), dict)
         else {}
     )
+    kept_corresp = notes.get("corresp")
     if corresp_text:
         notes["corresp"] = corresp_text
         marked["author_notes"] = notes
-    elif notes.get("corresp"):
+    elif isinstance(kept_corresp, dict) and (
+        not _blank(kept_corresp.get("email")) or not _blank(kept_corresp.get("label"))
+    ):
+        marked["author_notes"] = notes
+    elif kept_corresp:
         notes.pop("corresp", None)
         if notes:
             marked["author_notes"] = notes
@@ -1976,7 +2364,14 @@ def get_front_xml(data):
     if main_titles or trans_titles:
         title_group = etree.SubElement(article_meta, "title-group")
         if main_titles:
-            _text_el(title_group, "article-title", main_titles[0].get("text"))
+            _append_mixed(title_group, "article-title", main_titles[0].get("text"))
+        alt_titles = [
+            item
+            for item in titles
+            if item.get("kind") == "alt" and not _blank(item.get("text"))
+        ]
+        for item in alt_titles:
+            _append_mixed(title_group, "alt-title", item.get("text"))
         for item in trans_titles:
             group = etree.SubElement(
                 title_group,
@@ -1987,7 +2382,7 @@ def get_front_xml(data):
                     ).strip()
                 },
             )
-            _text_el(group, "trans-title", item.get("text"))
+            _append_mixed(group, "trans-title", item.get("text"))
 
     affiliations = [
         item
@@ -2079,6 +2474,15 @@ def get_front_xml(data):
                 label = affiliation.get("label") if affiliation else None
                 if not _blank(label):
                     _text_el(xref, "sup", label)
+            notes_data = data.get("author_notes")
+            corresp_note = (
+                notes_data.get("corresp") if isinstance(notes_data, dict) else None
+            )
+            if author.get("corresp") and isinstance(corresp_note, dict):
+                xref = etree.SubElement(
+                    contrib, "xref", attrib={"ref-type": "corresp", "rid": "c01"}
+                )
+                xref.text = "*"
             role_texts = []
             for role in author.get("roles") or []:
                 if isinstance(role, dict):
@@ -2180,6 +2584,15 @@ def get_front_xml(data):
     if not isinstance(author_notes, dict):
         author_notes = {}
     notes = etree.Element("author-notes")
+    corresp = author_notes.get("corresp")
+    if isinstance(corresp, dict):
+        corresp_el = etree.SubElement(notes, "corresp", attrib={"id": "c01"})
+        _text_el(corresp_el, "label", corresp.get("label"))
+        _text_el(corresp_el, "email", corresp.get("email"))
+        if not list(corresp_el) and not _blank(corresp.get("text")):
+            corresp_el.text = str(corresp.get("text")).strip()
+    elif isinstance(corresp, dict) and not _blank(corresp.get("text")):
+        _text_el(notes, "corresp", corresp.get("text"), attrib={"id": "c01"})
     for fn_item in author_notes.get("fns") or []:
         if not isinstance(fn_item, dict):
             continue
@@ -2374,6 +2787,8 @@ def get_front_xml(data):
     funding = data.get("funding")
     if isinstance(funding, dict):
         funding_group = etree.Element("funding-group")
+        named_sources = []
+        identified_awards = []
         for award in funding.get("awards") or []:
             if not isinstance(award, dict):
                 continue
@@ -2383,6 +2798,15 @@ def get_front_xml(data):
             award_ids = [item for item in award_ids if not _blank(item)]
             if _blank(award.get("funding_source")) and not award_ids:
                 continue
+            if award_ids:
+                identified_awards.append((award, award_ids))
+            else:
+                named_sources.append(award.get("funding_source"))
+        if named_sources:
+            award_group = etree.SubElement(funding_group, "award-group")
+            for source in named_sources:
+                _text_el(award_group, "funding-source", source)
+        for award, award_ids in identified_awards:
             award_group = etree.SubElement(funding_group, "award-group")
             _text_el(award_group, "funding-source", award.get("funding_source"))
             for award_id in award_ids:
@@ -2400,11 +2824,10 @@ def get_front_xml(data):
             ("equation_count", "equation-count"),
             ("ref_count", "ref-count"),
         ):
-            if _blank(counts.get(key)):
+            count_value = str(counts.get(key)).strip()
+            if _blank(count_value) or set(count_value) <= {"0"}:
                 continue
-            etree.SubElement(
-                counts_el, tag, attrib={"count": str(counts.get(key)).strip()}
-            )
+            etree.SubElement(counts_el, tag, attrib={"count": count_value})
         if list(counts_el):
             article_meta.append(counts_el)
 

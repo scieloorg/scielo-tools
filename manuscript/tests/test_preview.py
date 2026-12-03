@@ -180,7 +180,7 @@ class PreviewTests(TestCase):
         self.assertIn("05 Agosto 2025", html)
         self.assertIn("10 Setembro 2025", html)
         self.assertIn("27 Março 2026", html)
-        self.assertIn(">0</li>", html)
+        self.assertNotIn(">0</li>", html)
         self.assertNotIn("fig-count", html)
         self.assertNotIn("equation-count", html)
 
