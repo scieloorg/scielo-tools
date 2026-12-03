@@ -359,6 +359,23 @@
     margin-bottom: 0.75rem;
 }
 
+.manuscript-field-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+    gap: 0 0.75rem;
+}
+
+.manuscript-rich-inline {
+    min-height: calc(1.5em + 0.75rem + 2px);
+    height: auto;
+    white-space: pre-wrap;
+}
+
+.manuscript-rich-inline em,
+.manuscript-rich-inline i {
+    font-style: italic;
+}
+
 .manuscript-figure-files {
     margin: 0.25rem 0 0;
     padding-left: 0;

@@ -122,9 +122,13 @@ REFERENCE_HEADING_RE = re.compile(
 )
 COUNTS_STOP_RE = re.compile(
     r"^(?:\d+[.\)]\s*)?(?:"
-    r"appendix|apêndice|apendice|anexo|"
-    r"supplementary(?:\s+material)?|material\s+suplementar"
-    r")\s*:?\s*$",
+    r"(?:appendix|apêndice|apendice|anexo|"
+    r"supplementary(?:\s+material)?|material\s+suplementar|"
+    r"figures?\s+captions?|legendas?(?:\s+d[eao]s?\s+figuras?)?)"
+    r"\s*:?\s*$|"
+    r"(?:received|recebido|accepted|aceito|"
+    r"publicado\s+online|published\s+online)\b"
+    r")",
     re.IGNORECASE,
 )
 NUMBERED_REF_RE = re.compile(r"^(?:<[^>]+>)?(\d+)\s*[\.\)]\s*\S")
@@ -137,6 +141,37 @@ W_NS = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
 M_NS = "http://schemas.openxmlformats.org/officeDocument/2006/math"
 DOCX_NSMAP = {"w": W_NS, "m": M_NS}
 
+_ISSUE_VALUE = r"(?:suppl\.?\s*\d+|suppl\.?|spe\d*|s\d+|\d{1,4})"
+_ISSUE_NAME = r"(?:n[uú]mero|n[uú]m\.?|no\.?|nr\.?|n\.º|nº|number|issue|n\.)"
+FASCICLE_CITE_RE = re.compile(
+    rf"(?<![A-Za-z0-9])(?P<volume>\d{{1,4}})\s*"
+    rf"\(\s*(?P<issue>{_ISSUE_VALUE})\s*\)\s*:\s*"
+    rf"(?P<loc>[eE]\d{{3,}}|\d{{1,5}}\s*[\-–—]\s*\d{{1,5}})",
+    re.IGNORECASE,
+)
+VOLUME_LABEL_RE = re.compile(
+    r"^(?:volumen|volume|vol\.?)\s*[:.]?\s*(?P<volume>\d{1,4})\b(?P<rest>.*)$",
+    re.IGNORECASE,
+)
+ISSUE_LABEL_RE = re.compile(
+    rf"^(?:{_ISSUE_NAME})\s*[:.]?\s*(?P<issue>{_ISSUE_VALUE})\s*$",
+    re.IGNORECASE,
+)
+PAGES_LABEL_RE = re.compile(
+    r"^(?:p[aá]ginas|pages?|pp\.?|p\.)\s*[:.]?\s*"
+    r"(?P<fpage>\d{1,5})\s*[\-–—]\s*(?P<lpage>\d{1,5})\s*$",
+    re.IGNORECASE,
+)
+ISSUE_IN_TEXT_RE = re.compile(
+    rf"(?<![A-Za-z])(?:{_ISSUE_NAME})\s*[:.]?\s*(?P<issue>{_ISSUE_VALUE})",
+    re.IGNORECASE,
+)
+PAGES_IN_TEXT_RE = re.compile(
+    r"(?<![A-Za-z])(?:p[aá]ginas|pages?|pp\.?|p\.)\s*[:.]?\s*"
+    r"(?P<fpage>\d{1,5})\s*[\-–—]\s*(?P<lpage>\d{1,5})",
+    re.IGNORECASE,
+)
+
 FRONT_CHAR_LIMIT = 12000
 
 
@@ -144,18 +179,70 @@ def normalize_front_text(value):
     return re.sub(r"\s+", " ", str(value or "").strip().lower())
 
 
+ITALIC_OPEN = "\ue000"
+ITALIC_CLOSE = "\ue001"
+
+
+def strip_front_markup(value):
+    return str(value or "").replace(ITALIC_OPEN, "").replace(ITALIC_CLOSE, "")
+
+
+def paragraph_text(paragraph):
+    parts = []
+    italic_open = False
+    for run in paragraph.xpath(".//w:r", namespaces=DOCX_NSMAP):
+        text = "".join(
+            node.text or "" for node in run.xpath(".//w:t", namespaces=DOCX_NSMAP)
+        )
+        if not text:
+            continue
+        italic = run.find(f"{{{W_NS}}}rPr/{{{W_NS}}}i")
+        italic_val = "1" if italic is None else (italic.get(f"{{{W_NS}}}val") or "1")
+        is_italic = italic is not None and italic_val.lower() not in {
+            "0",
+            "false",
+            "off",
+        }
+        if is_italic and not italic_open:
+            parts.append(ITALIC_OPEN)
+            italic_open = True
+        elif not is_italic and italic_open:
+            parts.append(ITALIC_CLOSE)
+            italic_open = False
+        parts.append(text)
+    if italic_open:
+        parts.append(ITALIC_CLOSE)
+    return "".join(parts).strip()
+
+
 def read_docx_document(docx_path):
     with zipfile.ZipFile(docx_path) as archive:
         xml_bytes = archive.read("word/document.xml")
-    root = etree.fromstring(xml_bytes)
-    paragraphs = []
-    for paragraph in root.xpath("//w:p", namespaces=DOCX_NSMAP):
-        text = "".join(
-            node.text or "" for node in paragraph.xpath(".//w:t", namespaces=DOCX_NSMAP)
-        )
-        text = text.strip()
-        if text:
-            paragraphs.append(text)
+        root = etree.fromstring(xml_bytes)
+        paragraphs = []
+        for name in sorted(archive.namelist()):
+            base = name.rsplit("/", 1)[-1]
+            if not base.endswith(".xml"):
+                continue
+            if not (base.startswith("header") or base.startswith("footer")):
+                continue
+            part = etree.fromstring(archive.read(name))
+            for paragraph in part.xpath("//w:p", namespaces=DOCX_NSMAP):
+                text = paragraph_text(paragraph)
+                plain = strip_front_markup(text)
+                if not plain:
+                    continue
+                if (
+                    FASCICLE_CITE_RE.search(plain)
+                    or VOLUME_LABEL_RE.match(plain)
+                    or ISSUE_LABEL_RE.match(plain)
+                    or PAGES_LABEL_RE.match(plain)
+                ):
+                    paragraphs.append(text)
+        for paragraph in root.xpath("//w:p", namespaces=DOCX_NSMAP):
+            text = paragraph_text(paragraph)
+            if strip_front_markup(text):
+                paragraphs.append(text)
     return "\n".join(paragraphs), root
 
 
@@ -165,7 +252,11 @@ def extract_text_from_docx(docx_path):
 
 
 def document_counts(text, xml_root=None):
-    lines = [line.strip() for line in str(text or "").split("\n") if line.strip()]
+    lines = [
+        strip_front_markup(line).strip()
+        for line in str(text or "").split("\n")
+        if line.strip()
+    ]
     figures = set()
     tables = set()
     equations = set()
@@ -227,13 +318,14 @@ def document_counts(text, xml_root=None):
 def extract_front_section(text):
     if not text:
         return ""
-    lines = str(text).split("\n")
+    raw_lines = str(text).split("\n")
+    lines = [strip_front_markup(line) for line in raw_lines]
     cut = None
     for index, line in enumerate(lines):
         if BODY_HEADING_RE.match(line.strip()):
             cut = index
             break
-    selected = lines[:cut] if cut is not None else lines
+    selected = raw_lines[:cut] if cut is not None else raw_lines
     if cut is not None:
         extras = []
         index = cut

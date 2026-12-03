@@ -9,10 +9,10 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from lxml import etree
 from rest_framework.test import APIClient
 
-from front.utils import document_counts, extract_front_section
+from front.utils import document_counts, extract_front_section, read_docx_document
 
 
-def make_docx_bytes(paragraphs):
+def make_docx_bytes(paragraphs, header_paragraphs=None):
     body = "".join(
         f"<w:p><w:r><w:t>{escape(paragraph)}</w:t></w:r></w:p>"
         for paragraph in paragraphs
@@ -37,7 +37,39 @@ def make_docx_bytes(paragraphs):
     with zipfile.ZipFile(buffer, "w") as archive:
         archive.writestr("[Content_Types].xml", content_types)
         archive.writestr("word/document.xml", document_xml)
+        if header_paragraphs:
+            header_body = "".join(
+                f"<w:p><w:r><w:t>{escape(paragraph)}</w:t></w:r></w:p>"
+                for paragraph in header_paragraphs
+            )
+            header_xml = (
+                '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+                '<w:hdr xmlns:w="http://schemas.openxmlformats.org/'
+                'wordprocessingml/2006/main">'
+                f"{header_body}</w:hdr>"
+            )
+            archive.writestr("word/header1.xml", header_xml)
     return buffer.getvalue()
+
+
+def test_read_docx_document_keeps_fascicle_lines_from_header(tmp_path):
+    path = tmp_path / "article.docx"
+    path.write_bytes(
+        make_docx_bytes(
+            ["Título", "Ana Silva"],
+            header_paragraphs=[
+                "12",
+                "Biota Neotropica 26(1): e20251828, 2026",
+                "Volume: 41",
+            ],
+        )
+    )
+    text, _root = read_docx_document(path)
+    lines = text.splitlines()
+    assert lines[0] == "Biota Neotropica 26(1): e20251828, 2026"
+    assert lines[1] == "Volume: 41"
+    assert "12" not in lines
+    assert lines[2] == "Título"
 
 
 @pytest.mark.parametrize(
@@ -143,6 +175,20 @@ def test_document_counts_from_captions_equations_and_references():
         "equation_count": "3",
         "ref_count": "4",
     }
+
+
+def test_document_counts_stops_before_history_and_figure_captions():
+    text = (
+        "References\n"
+        "Alvares, C. A. (2013). Title. Journal.\n"
+        "Brasil. (2024). Decreto. Diario.\n"
+        "Received: 05/08/2025Accepted: 27/03/2026\n"
+        "FIGURES CAPTIONS\n"
+        "Figure 1. Map of the plots.\n"
+    )
+    counts = document_counts(text)
+    assert counts["ref_count"] == "2"
+    assert counts["fig_count"] == "1"
 
 
 def test_document_counts_numbered_refs_stop_at_table():

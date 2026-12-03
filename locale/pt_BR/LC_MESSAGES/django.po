@@ -896,7 +896,7 @@ msgstr "Adicionar referência"
 #: manuscript/templates/wagtailadmin/manuscript/step_body.html:45
 #: manuscript/templates/wagtailadmin/manuscript/step_front.html:99
 msgid "Save draft"
-msgstr "Salvar rascunho"
+msgstr "Salvar"
 
 #: manuscript/templates/wagtailadmin/manuscript/step_back.html:58
 msgid "Back to body"
@@ -1786,9 +1786,6 @@ msgstr ""
 #~ msgid "Publisher address"
 #~ msgstr "Endereço do editor"
 
-#~ msgid "Email"
-#~ msgstr "E-mail"
-
 #~ msgid "URL online submission"
 #~ msgstr "URL de submissão online"
 
@@ -1822,9 +1819,6 @@ msgstr ""
 #~ msgid "ACR2"
 #~ msgstr "ACR2"
 
-#~ msgid "Country"
-#~ msgstr "País"
-
 #~ msgid "Countries"
 #~ msgstr "Países"
 
@@ -1833,12 +1827,6 @@ msgstr ""
 
 #~ msgid "ACR 2 (state)"
 #~ msgstr "ACR 2 (estado)"
-
-#~ msgid "State"
-#~ msgstr "Estado"
-
-#~ msgid "City"
-#~ msgstr "Cidade"
 
 #~ msgid "Cities"
 #~ msgstr "Cidades"
@@ -1869,9 +1857,6 @@ msgstr ""
 
 #~ msgid "Section code"
 #~ msgstr "Código da seção"
-
-#~ msgid "Section"
-#~ msgstr "Seção"
 
 #~ msgid "Sections"
 #~ msgstr "Seções"
@@ -2163,3 +2148,183 @@ msgstr ""
 
 #~ msgid "Synchronizing journals from the API, please wait a moment..."
 #~ msgstr "Sincronizando revistas da API, aguarde um momento..."
+
+msgid "Journal title"
+msgstr "Título do periódico"
+
+msgid "Journal id"
+msgstr "ID do periódico"
+
+msgid "NLM title"
+msgstr "Título NLM"
+
+msgid "Abbreviated journal title"
+msgstr "Título abreviado do periódico"
+
+msgid "ISSN"
+msgstr "ISSN"
+
+msgid "ISSN type"
+msgstr "Tipo de ISSN"
+
+msgid "Electronic"
+msgstr "Eletrônico"
+
+msgid "Print"
+msgstr "Impresso"
+
+msgid "Add ISSN"
+msgstr "Adicionar ISSN"
+
+msgid "Publisher"
+msgstr "Editora"
+
+msgid "Volume"
+msgstr "Volume"
+
+msgid "Issue"
+msgstr "Número"
+
+msgid "Elocation id"
+msgstr "e-location"
+
+msgid "First page"
+msgstr "Primeira página"
+
+msgid "Last page"
+msgstr "Última página"
+
+msgid "Collection year"
+msgstr "Ano de coleção"
+
+msgid "Section"
+msgstr "Seção"
+
+msgid "Short title"
+msgstr "Título abreviado"
+
+msgid "Translated title"
+msgstr "Título traduzido"
+
+msgid "Add translated title"
+msgstr "Adicionar título traduzido"
+
+msgid "ORCID"
+msgstr "ORCID"
+
+msgid "Affiliation id"
+msgstr "ID da afiliação"
+
+msgid "Contributor type"
+msgstr "Tipo de contribuição"
+
+msgid "Affiliations"
+msgstr "Afiliações"
+
+msgid "Corresponding author"
+msgstr "Autor correspondente"
+
+msgid "Roles"
+msgstr "Papéis"
+
+msgid "Institutional author"
+msgstr "Autor institucional"
+
+msgid "Add affiliation"
+msgstr "Adicionar afiliação"
+
+msgid "Institution"
+msgstr "Instituição"
+
+msgid "Department"
+msgstr "Departamento"
+
+msgid "City"
+msgstr "Cidade"
+
+msgid "State"
+msgstr "Estado"
+
+msgid "Postal code"
+msgstr "CEP"
+
+msgid "Country"
+msgstr "País"
+
+msgid "Original text"
+msgstr "Texto original"
+
+msgid "Label"
+msgstr "Rótulo"
+
+msgid "Author notes"
+msgstr "Notas dos autores"
+
+msgid "Email"
+msgstr "E-mail"
+
+msgid "Correspondence label"
+msgstr "Rótulo da correspondência"
+
+msgid "Correspondence"
+msgstr "Correspondência"
+
+msgid "Add note"
+msgstr "Adicionar nota"
+
+msgid "Note type"
+msgstr "Tipo de nota"
+
+msgid "Associate editor"
+msgstr "Editor associado"
+
+msgid "Conflicts of interest"
+msgstr "Conflitos de interesse"
+
+msgid "Ethics"
+msgstr "Ética"
+
+msgid "Other"
+msgstr "Outro"
+
+msgid "Funding"
+msgstr "Financiamento"
+
+msgid "Funding statement"
+msgstr "Declaração de financiamento"
+
+msgid "Funding source"
+msgstr "Fonte de financiamento"
+
+msgid "Award id"
+msgstr "Número do auxílio"
+
+msgid "Add funding source"
+msgstr "Adicionar fonte"
+
+msgid "Kind"
+msgstr "Tipo"
+
+msgid "Main"
+msgstr "Principal"
+
+msgid "Translated"
+msgstr "Traduzido"
+
+msgid "Copyright statement"
+msgstr "Declaração de copyright"
+
+msgid "Copyright year"
+msgstr "Ano de copyright"
+
+msgid "Copyright holder"
+msgstr "Titular do copyright"
+
+msgid "Other identifiers"
+msgstr "Outros identificadores"
+
+msgid "Add identifier"
+msgstr "Adicionar identificador"
+
+msgid "Identifier type"
+msgstr "Tipo de identificador"
