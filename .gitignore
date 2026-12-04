@@ -31,7 +31,10 @@ coverage/
 htmlcov/
 
 # Docs
-docs/
+docs/*
+!docs/guia/
+docs/guia/*
+!docs/guia/amostras/
 
 # OS
 .DS_Store
