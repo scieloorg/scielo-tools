@@ -16,7 +16,13 @@ from wagtail.documents.models import Document
 from xml_manager.forms import SPSPackageValidationForm
 from xml_manager.models import SPSPackageValidation, SPSPackageValidationStatus
 from xml_manager.services import run_sps_package_validation
-from xml_manager.utils import FIELDNAMES, validate_zip, write_csv, write_exceptions_json
+from xml_manager.utils import (
+    FIELDNAMES,
+    is_unresolved_doi_check,
+    validate_zip,
+    write_csv,
+    write_exceptions_json,
+)
 from xml_manager.views import revalidate_sps_package_pk
 
 User = get_user_model()
@@ -218,6 +224,7 @@ def _mock_validation_results(items):
 def _mock_xml_with_pre(mock_xmltree=None):
     mock_xml = MagicMock()
     mock_xml.xmltree = mock_xmltree or MagicMock()
+    mock_xml.xmlpre = ""
     return mock_xml
 
 
@@ -237,24 +244,9 @@ class ValidateZipTests(TestCase):
         )
         return patcher_xmlwithpre, patcher_validator, patcher_journal
 
-    def test_packtools_4183_aff_xref_is_not_reported_as_missing(self):
-        present = {
-            "title": "affiliation",
-            "parent": "article",
-            "parent_id": None,
-            "parent_article_type": "research-article",
-            "item": "contrib",
-            "sub_item": "xref",
-            "validation_type": "exist",
-            "response": "CRITICAL",
-            "expected_value": "affiliation",
-            "got_value": None,
-            "advice": 'Lina Varejão : Add <xref ref-type="aff" rid=""> in <contrib>',
-            "data": {
-                "contrib_full_name": "Lina Varejão",
-                "contrib_xref": [{"rid": "aff1", "ref_type": "aff"}],
-            },
-        }
+    def test_affiliation_results_are_reported_as_returned_by_packtools(self):
+        # packtools >= 4.19.0 só aponta o <contrib> sem <xref ref-type="aff">;
+        # o filtro por data.contrib_xref (chave removida) deixou de existir
         missing = {
             "title": "affiliation",
             "parent": "article",
@@ -266,17 +258,17 @@ class ValidateZipTests(TestCase):
             "response": "CRITICAL",
             "expected_value": "affiliation",
             "got_value": None,
-            "advice": 'Ana Souza : Add <xref ref-type="aff" rid=""> in <contrib>',
-            "data": {"contrib_full_name": "Ana Souza", "contrib_xref": []},
+            "line": 31,
+            "message": 'Line 31: <contrib contrib-type="author"> (Ana Souza) does not have affiliation',
+            "advice": 'Add <xref ref-type="aff" rid="..."> to <contrib contrib-type="author"> (Ana Souza)',
         }
-        p1, p2, p3 = self._patch_packtools([present, missing])
+        p1, p2, p3 = self._patch_packtools([missing])
         with p1, p2, p3:
             rows, exceptions = validate_zip("fake.zip")
         self.assertEqual(exceptions, [])
-        self.assertEqual(
-            [row["advice"] for row in rows],
-            ['Ana Souza : Add <xref ref-type="aff" rid=""> in <contrib>'],
-        )
+        self.assertEqual([row["message"] for row in rows], [missing["message"]])
+        self.assertEqual(rows[0]["line"], 31)
+        self.assertEqual(rows[0]["advice"], missing["advice"])
 
     def test_unresolved_doi_registration_check_is_not_reported(self):
         unresolved = {
@@ -288,37 +280,33 @@ class ValidateZipTests(TestCase):
             "sub_item": '@pub-id-type="doi"',
             "validation_type": "registered",
             "response": "WARNING",
-            "expected_value": "DOI registered",
+            "expected_value": "DOI registered for Perda de água",
             "got_value": "10.1590/ric-2024-0001",
-            "advice": (
-                "Unable to check if 10.1590/ric-2024-0001 is registered for "
-                "{'article title': 'Perda de água', 'authors': []}"
-            ),
+            "line": 20,
+            "message": 'Line 20: It was not possible to check whether the DOI "10.1590/ric-2024-0001" of <article-id pub-id-type="doi"> is registered',
+            "advice": 'Check at https://doi.org/10.1590/ric-2024-0001 that the DOI exists and belongs to "Perda de água"',
         }
         mismatch = {
-            "title": "registered DOI",
-            "parent": "article",
-            "parent_id": None,
-            "parent_article_type": "research-article",
-            "item": "article-id",
-            "sub_item": '@pub-id-type="doi"',
-            "validation_type": "registered",
+            **unresolved,
             "response": "ERROR",
-            "expected_value": "DOI registered",
-            "got_value": "10.1590/ric-2024-0001",
-            "advice": (
-                'Check doi (<article-id pub-id-type="doi">10.1590/ric-2024-0001'
-                "</article-id>) is not registered for the article"
-            ),
+            "message": 'Line 20: The DOI "10.1590/ric-2024-0001" of <article-id pub-id-type="doi"> is registered for another document: "Outro" (Lima, R)',
+            "advice": 'Check that "10.1590/ric-2024-0001" is the DOI of "Perda de água" (). If it is, the DOI registration must be updated with the title and authors of the document',
         }
         p1, p2, p3 = self._patch_packtools([unresolved, mismatch])
         with p1, p2, p3:
             rows, exceptions = validate_zip("fake.zip")
         self.assertEqual(exceptions, [])
-        self.assertEqual(
-            [row["advice"] for row in rows],
-            [mismatch["advice"]],
-        )
+        self.assertEqual([row["advice"] for row in rows], [mismatch["advice"]])
+
+    def test_unresolved_doi_check_in_report_saved_by_older_packtools(self):
+        # linhas de CSV gravadas antes do packtools 4.19.0
+        row = {
+            "title": "registered DOI",
+            "response": "ERROR",
+            "advice": "Unable to check if 10.1590/ric-2024-0001 is registered",
+        }
+        self.assertTrue(is_unresolved_doi_check(row))
+        self.assertFalse(is_unresolved_doi_check({**row, "advice": "Check doi"}))
 
     def test_returns_list_of_dicts(self):
         item = {
