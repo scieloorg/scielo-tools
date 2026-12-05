@@ -1,4 +1,5 @@
 import json
+import logging
 
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.utils.translation import gettext_lazy as _
@@ -22,6 +23,7 @@ from front.exceptions import (
 )
 from front.utils import front_from_docx_upload
 from manuscript.models import ManuscriptReference
+from manuscript.services.core_journal import store_front_core_infos
 from reference.data_utils import (
     get_xml,
     resolve_reference_result,
@@ -33,6 +35,8 @@ from reference.exceptions import (
     ReferenceLlamaUnavailableError,
 )
 from reference.utils.references import parse_reference_list
+
+logger = logging.getLogger(__name__)
 
 
 class MarkingError(Exception):
@@ -71,7 +75,7 @@ def _docx_upload(manuscript):
     try:
         with document.file.open("rb") as fh:
             payload = fh.read()
-    except (OSError, ValueError):
+    except OSError, ValueError:
         return None
     if not payload:
         return None
@@ -90,7 +94,7 @@ def mark_front(manuscript, user=None, language=None, counts=None):
     if uploaded is not None:
         try:
             fresh_text, fresh_counts = front_from_docx_upload(uploaded)
-        except (FrontDocxError, OSError, ValueError):
+        except FrontDocxError, OSError, ValueError:
             fresh_text, fresh_counts = "", None
         if fresh_text.strip():
             text = fresh_text.strip()
@@ -124,6 +128,13 @@ def mark_front(manuscript, user=None, language=None, counts=None):
         manuscript.updated_by = user
     manuscript.save(update_fields=update_fields)
     _sync_assembled_xml(manuscript)
+    try:
+        store_front_core_infos(manuscript, marked)
+    except Exception:
+        logger.exception(
+            "Core journal lookup failed after front marking manuscript=%s",
+            manuscript.pk,
+        )
     return manuscript
 
 
@@ -351,7 +362,7 @@ def mark_body(manuscript, user=None, language=None):
     if uploaded is not None:
         try:
             fresh_text, _tables, _figures = body_from_docx_upload(uploaded)
-        except (BodyDocxError, OSError, ValueError):
+        except BodyDocxError, OSError, ValueError:
             fresh_text = ""
         if fresh_text.strip():
             text = fresh_text.strip()
