@@ -4,6 +4,7 @@ from django.conf import settings
 from tenacity import RetryError
 
 from core.utils.fetch_data import NonRetryableError, fetch_data
+from front.data_utils import get_front_xml
 
 logger = logging.getLogger(__name__)
 
@@ -41,10 +42,22 @@ def lookup_front_core(marked):
 
 def store_front_core_infos(manuscript, marked):
     infos = lookup_front_core(marked)
-    infos.pop("journal_title", None)
-    infos.pop("abbrev_journal_title", None)
+    journal_title = _plain(infos.pop("journal_title", ""))
+    abbrev_title = _plain(infos.pop("abbrev_journal_title", ""))
     manuscript.front_core_infos = infos
-    manuscript.save(update_fields=["front_core_infos", "updated"])
+    update_fields = ["front_core_infos", "updated"]
+    journal = marked.get("journal")
+    if isinstance(journal, dict) and _apply_core_titles(
+        journal, journal_title, abbrev_title
+    ):
+        manuscript.front_marked = marked
+        manuscript.front_marked_xml = get_front_xml(marked)
+        update_fields.extend(["front_marked", "front_marked_xml"])
+    manuscript.save(update_fields=update_fields)
+    if "front_marked" in update_fields:
+        from manuscript.services.marking import _sync_assembled_xml
+
+        _sync_assembled_xml(manuscript)
     return manuscript
 
 
@@ -80,6 +93,17 @@ def _journal_result(confirmed, issn, title="", abbrev_title=""):
         "title": title,
         "abbrev_title": abbrev_title,
     }
+
+
+def _apply_core_titles(journal, journal_title, abbrev_title):
+    changed = False
+    if journal_title and _plain(journal.get("journal_title")) != journal_title:
+        journal["journal_title"] = journal_title
+        changed = True
+    if abbrev_title and _plain(journal.get("abbrev_journal_title")) != abbrev_title:
+        journal["abbrev_journal_title"] = abbrev_title
+        changed = True
+    return changed
 
 
 def _issue_confirmed(issn, volume, number):

@@ -287,6 +287,85 @@ class CoreJournalStoreTests(TestCase):
         self.manuscript.refresh_from_db()
         self.assertEqual(self.manuscript.front_marked["volume"], "12")
 
+    @override_settings(CORE_API_BASE_URL="http://core.test", CORE_API_TIMEOUT=3)
+    def test_store_replaces_journal_title_with_the_api_title(self):
+        marked = {
+            "journal": {
+                "journal_title": "Revista Imaginária",
+                "issns": [{"pub_type": "ppub", "value": "9999-0001"}],
+            },
+            "volume": "12",
+            "issue": "3",
+        }
+
+        def fake_get(url, headers=None, timeout=None, verify=False, params=None):
+            if url.endswith("/api/v1/journal/"):
+                return _Response(_journal_payload("Revista da API"))
+            return _Response(_issue_payload())
+
+        with patch("core.utils.fetch_data.requests.get", side_effect=fake_get):
+            store_front_core_infos(self.manuscript, marked)
+
+        self.manuscript.refresh_from_db()
+        self.assertEqual(
+            self.manuscript.front_marked["journal"]["journal_title"],
+            "Revista da API",
+        )
+        self.assertEqual(
+            self.manuscript.front_marked["journal"]["abbrev_journal_title"],
+            "Rev. Of.",
+        )
+        self.assertIn("Revista da API", self.manuscript.front_marked_xml)
+        self.assertIn("Rev. Of.", self.manuscript.front_marked_xml)
+        self.assertIn(
+            'abbrev-type="publisher"',
+            self.manuscript.front_marked_xml,
+        )
+        self.assertNotIn("Revista Imaginária", self.manuscript.front_marked_xml)
+        self.assertEqual(self.manuscript.front_core_infos, {"items": []})
+
+    @override_settings(CORE_API_BASE_URL="http://core.test", CORE_API_TIMEOUT=3)
+    def test_store_keeps_marked_abbrev_when_the_api_has_none(self):
+        marked = {
+            "journal": {
+                "journal_title": "Revista Imaginária",
+                "abbrev_journal_title": "Rev. Imagin.",
+                "issns": [{"pub_type": "ppub", "value": "9999-0001"}],
+            },
+            "volume": "12",
+            "issue": "3",
+        }
+
+        def fake_get(url, headers=None, timeout=None, verify=False, params=None):
+            if url.endswith("/api/v1/journal/"):
+                return _Response(
+                    {
+                        "count": 1,
+                        "results": [
+                            {
+                                "title": "Revista da API",
+                                "short_title": "",
+                                "official": {"title": "Revista da API"},
+                            }
+                        ],
+                    }
+                )
+            return _Response(_issue_payload())
+
+        with patch("core.utils.fetch_data.requests.get", side_effect=fake_get):
+            store_front_core_infos(self.manuscript, marked)
+
+        self.manuscript.refresh_from_db()
+        self.assertEqual(
+            self.manuscript.front_marked["journal"]["journal_title"],
+            "Revista da API",
+        )
+        self.assertEqual(
+            self.manuscript.front_marked["journal"]["abbrev_journal_title"],
+            "Rev. Imagin.",
+        )
+        self.assertIn("Rev. Imagin.", self.manuscript.front_marked_xml)
+
     def test_store_front_core_infos_persists_items(self):
         store_front_core_infos(
             self.manuscript,
