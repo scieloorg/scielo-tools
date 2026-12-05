@@ -91,8 +91,13 @@
                                 {% for row in severity_data.rows %}
                                     <li>
                                         <span class="manuscript-validation-items__group">{{ row.group }}</span>
-                                        {{ row.advice|default:row.item }}
-                                        {% if row.got_value %} — {{ row.got_value }}{% endif %}
+                                        {% if row.message %}
+                                            {{ row.message }}
+                                            {% if row.advice %}<br>{{ row.advice }}{% endif %}
+                                        {% else %}
+                                            {{ row.advice|default:row.item }}
+                                            {% if row.got_value %} — {{ row.got_value }}{% endif %}
+                                        {% endif %}
                                     </li>
                                 {% endfor %}
                             </ul>
