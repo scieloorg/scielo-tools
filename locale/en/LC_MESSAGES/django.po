@@ -943,6 +943,14 @@ msgstr "Marked text"
 msgid "XML tags"
 msgstr "XML tags"
 
+#: manuscript/templates/wagtailadmin/manuscript/step_front.html
+msgid "Infos"
+msgstr "Infos"
+
+#: manuscript/templates/wagtailadmin/manuscript/front_infos.html
+msgid "Could not retrieve the value from Core."
+msgstr "Could not retrieve the value from Core."
+
 #: manuscript/templates/wagtailadmin/manuscript/step_front.html:58
 msgid "Tag"
 msgstr "Tag"

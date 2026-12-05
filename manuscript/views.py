@@ -401,6 +401,7 @@ def step_front(request, pk):
         tag_counts.items(), key=lambda item: (-item[1], item[0])
     )
     context["front_tag_stats_total"] = sum(tag_counts.values())
+    context["front_core_infos"] = manuscript.front_core_infos
     return render(request, "wagtailadmin/manuscript/step_front.html", context)
 
 

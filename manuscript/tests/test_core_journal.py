@@ -3,6 +3,7 @@ from unittest.mock import patch
 import requests
 from django.contrib.auth import get_user_model
 from django.test import SimpleTestCase, TestCase, override_settings
+from django.urls import reverse
 
 from manuscript.models import Manuscript
 from manuscript.services.core_journal import (
@@ -376,3 +377,49 @@ class CoreJournalStoreTests(TestCase):
             self.manuscript.front_core_infos["items"][0],
             {"field": "issn", "value": ""},
         )
+
+
+class FrontInfosTabTests(TestCase):
+    def setUp(self):
+        self.user = get_user_model().objects.create_superuser(
+            username="editor", email="editor@example.com", password="secret"
+        )
+        self.client.force_login(self.user)
+        self.manuscript = Manuscript.objects.create(
+            title="Front infos",
+            creator=self.user,
+            front_marked_xml="<article><front/></article>",
+        )
+
+    def test_infos_tab_shows_only_unretrieved_values(self):
+        self.manuscript.front_core_infos = {
+            "items": [
+                {"field": "issn", "value": "9999-0001"},
+                {"field": "issue", "value": "v. 12, n. 3"},
+            ]
+        }
+        self.manuscript.save(update_fields=["front_core_infos"])
+        response = self.client.get(
+            reverse("manuscript_step_front", args=[self.manuscript.pk])
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'data-manuscript-source-tab="infos"')
+        self.assertContains(response, "Could not retrieve the value from Core.")
+        self.assertContains(response, "9999-0001")
+        self.assertContains(response, "v. 12, n. 3")
+        content = response.content.decode()
+        panel = content.split('data-manuscript-source-panel="infos"', 1)[1]
+        panel = panel.split("</div>", 1)[0]
+        self.assertNotIn("<form", panel)
+        self.assertNotIn("<textarea", panel)
+        self.assertNotIn("<input", panel)
+
+    def test_infos_tab_is_hidden_when_core_confirmed_both_values(self):
+        self.manuscript.front_core_infos = {"items": []}
+        self.manuscript.save(update_fields=["front_core_infos"])
+        response = self.client.get(
+            reverse("manuscript_step_front", args=[self.manuscript.pk])
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertNotContains(response, 'data-manuscript-source-tab="infos"')
+        self.assertContains(response, 'data-manuscript-source-tab="marked"')
