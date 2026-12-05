@@ -58,9 +58,10 @@ class GenerateXmlSpsTests(TestCase):
         self.assertIn('specific-use="sps-1.10"', xml)
         self.assertIn(
             '<!DOCTYPE article PUBLIC "-//NLM//DTD JATS (Z39.96) Journal '
-            'Publishing DTD v1.1 20151215//EN" "JATS-journalpublishing1.dtd">',
+            'Publishing DTD v1.3 20210610//EN" "JATS-journalpublishing1-3.dtd">',
             xml,
         )
+        self.assertIn('dtd-version="1.3"', xml)
 
     def test_generate_xml_sps_uses_keyword_language_when_configured_lang_is_translation(
         self,
