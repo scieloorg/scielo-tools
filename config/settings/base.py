@@ -356,4 +356,8 @@ BODY_CHUNK_CHARS = env.int("BODY_CHUNK_CHARS", default=8000)
 LIBREOFFICE_BINARY = env("LIBREOFFICE_BINARY", default="")
 PACKTOOLS_PDF_LAYOUT = env("PACKTOOLS_PDF_LAYOUT", default="")
 
+CORE_API_BASE_URL = env("CORE_API_BASE_URL", default="https://core.scielo.org")
+CORE_API_TIMEOUT = env.int("CORE_API_TIMEOUT", default=10)
+FETCH_DATA_TIMEOUT = env.int("FETCH_DATA_TIMEOUT", default=10)
+
 WEBAPP_VERSION = env("SCMS_WEBAPP_VERSION", default="v0.0.9")

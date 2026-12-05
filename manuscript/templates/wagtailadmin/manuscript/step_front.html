@@ -28,6 +28,9 @@
                         <button type="button" class="manuscript-source-tabs__tab is-active" role="tab" aria-selected="true" data-manuscript-source-tab="source">{% trans "Source text" %}</button>
                         <button type="button" class="manuscript-source-tabs__tab" role="tab" aria-selected="false" data-manuscript-source-tab="marked">{% trans "Marked text" %}</button>
                         <button type="button" class="manuscript-source-tabs__tab" role="tab" aria-selected="false" data-manuscript-source-tab="stats">{% trans "XML tags" %}</button>
+                        {% if front_core_infos.items %}
+                            <button type="button" class="manuscript-source-tabs__tab" role="tab" aria-selected="false" data-manuscript-source-tab="infos">{% trans "Infos" %}</button>
+                        {% endif %}
                     </div>
                     <div class="manuscript-source-tabs__panel is-active" role="tabpanel" data-manuscript-source-panel="source">
                         <form method="post" enctype="multipart/form-data" class="manuscript-form">
@@ -78,6 +81,11 @@
                             <p class="alert alert-info">{% trans "No tag statistics available." %}</p>
                         {% endif %}
                     </div>
+                    {% if front_core_infos.items %}
+                        <div class="manuscript-source-tabs__panel" role="tabpanel" data-manuscript-source-panel="infos" hidden>
+                            {% include "wagtailadmin/manuscript/front_infos.html" %}
+                        </div>
+                    {% endif %}
                 </div>
                 <script>
                     (function () {

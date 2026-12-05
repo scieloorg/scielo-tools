@@ -112,6 +112,11 @@ class Manuscript(ClusterableModel):
     front_counts = models.JSONField(_("Front counts"), default=dict, blank=True)
     front_marked = models.JSONField(_("Front marked"), default=dict, blank=True)
     front_marked_xml = models.TextField(_("Front marked XML"), blank=True)
+    front_core_infos = models.JSONField(
+        _("Front Core infos"),
+        default=dict,
+        blank=True,
+    )
     body_source_text = models.TextField(_("Body source text"), blank=True)
     body_marked = models.JSONField(_("Body marked"), default=dict, blank=True)
     body_marked_xml = models.TextField(_("Body marked XML"), blank=True)
