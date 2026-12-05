@@ -16,7 +16,12 @@ from wagtail.documents.models import Document
 
 from body.data_utils import promote_encoded_formulas
 from manuscript.services.marking import build_manuscript_ref_list_xml
-from xml_manager.assembly import JATS_DOCTYPE, drop_corresp, generate_xml_sps
+from xml_manager.assembly import (
+    JATS_DOCTYPE,
+    JATS_DTD_VERSION,
+    drop_corresp,
+    generate_xml_sps,
+)
 
 
 class AssemblyError(Exception):
@@ -170,6 +175,8 @@ def package_xml_with_sps_names(xml_text, acronym="", fallback_stem=""):
     stem = sps_package_stem(xml_text, acronym=acronym, fallback_stem=fallback_stem)
     root = etree.fromstring(xml_text.encode("utf-8"))
     drop_corresp(root)
+    # @dtd-version de acordo com o DOCTYPE do pacote (XML salvo antes pode ter 1.1)
+    root.set("dtd-version", JATS_DTD_VERSION)
     renames = []
     graphics = root.xpath(".//*[local-name()='fig']/*[local-name()='graphic']")
     for index, graphic in enumerate(graphics, start=1):
