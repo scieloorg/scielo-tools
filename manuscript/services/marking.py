@@ -71,7 +71,7 @@ def _docx_upload(manuscript):
     try:
         with document.file.open("rb") as fh:
             payload = fh.read()
-    except OSError, ValueError:
+    except (OSError, ValueError):
         return None
     if not payload:
         return None
@@ -90,7 +90,7 @@ def mark_front(manuscript, user=None, language=None, counts=None):
     if uploaded is not None:
         try:
             fresh_text, fresh_counts = front_from_docx_upload(uploaded)
-        except FrontDocxError, OSError, ValueError:
+        except (FrontDocxError, OSError, ValueError):
             fresh_text, fresh_counts = "", None
         if fresh_text.strip():
             text = fresh_text.strip()
@@ -351,7 +351,7 @@ def mark_body(manuscript, user=None, language=None):
     if uploaded is not None:
         try:
             fresh_text, _tables, _figures = body_from_docx_upload(uploaded)
-        except BodyDocxError, OSError, ValueError:
+        except (BodyDocxError, OSError, ValueError):
             fresh_text = ""
         if fresh_text.strip():
             text = fresh_text.strip()
