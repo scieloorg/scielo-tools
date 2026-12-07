@@ -13,6 +13,7 @@ from body.exceptions import (
     BodyLlamaUnavailableError,
 )
 from body.images import attach_figure_hrefs
+from body.simple_data_utils import get_simple_body_xml, resolve_simple_body_result
 from body.utils import body_from_docx_upload, expand_encoded_formulas
 from front.data_utils import apply_text_fields, get_front_xml, resolve_front_result
 from front.exceptions import (
@@ -22,6 +23,7 @@ from front.exceptions import (
     FrontLlamaUnavailableError,
 )
 from front.utils import front_from_docx_upload
+from manuscript.document_groups import is_simple, required_related_article_type
 from manuscript.models import ManuscriptReference
 from manuscript.services.core_journal import store_front_core_infos
 from reference.data_utils import (
@@ -374,16 +376,25 @@ def mark_body(manuscript, user=None, language=None):
     image_hrefs = {
         str(item.number): item.href for item in manuscript.figure_files.all()
     }
+    kwargs = {
+        "user": user,
+        "output_type": "json",
+        "language": language or manuscript.language or None,
+        "tables": manuscript.body_tables or None,
+        "figures": manuscript.body_figures or None,
+        "image_hrefs": image_hrefs or None,
+    }
     try:
-        result = resolve_body_result(
-            text,
-            user=user,
-            output_type="json",
-            language=language or manuscript.language or None,
-            tables=manuscript.body_tables or None,
-            figures=manuscript.body_figures or None,
-            image_hrefs=image_hrefs or None,
-        )
+        if is_simple(manuscript):
+            result = resolve_simple_body_result(
+                text,
+                require_related=bool(
+                    required_related_article_type(manuscript.article_type)
+                ),
+                **kwargs,
+            )
+        else:
+            result = resolve_body_result(text, **kwargs)
     except LLAMA_ERRORS as exc:
         raise MarkingError(str(exc)) from exc
     return save_body_marked(manuscript, result.get("data") or {}, user=user)
@@ -399,7 +410,10 @@ def save_body_marked(manuscript, marked, user=None):
         attach_figure_hrefs(marked, image_hrefs)
     marked = expand_encoded_formulas(marked)
     manuscript.body_marked = marked
-    manuscript.body_marked_xml = get_body_xml(marked)
+    if is_simple(manuscript):
+        manuscript.body_marked_xml = get_simple_body_xml(marked)
+    else:
+        manuscript.body_marked_xml = get_body_xml(marked)
     if user is not None:
         manuscript.updated_by = user
     manuscript.save(
