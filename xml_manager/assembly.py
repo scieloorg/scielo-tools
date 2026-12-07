@@ -28,6 +28,66 @@ def drop_corresp(root):
                 parent.remove(notes)
 
 
+# Elementos de article-meta que vêm depois de <related-article> (JATS 1.1).
+AFTER_RELATED_ARTICLE = (
+    "related-object",
+    "abstract",
+    "trans-abstract",
+    "kwd-group",
+    "funding-group",
+    "conference",
+    "counts",
+    "custom-meta-group",
+)
+
+
+def append_related_articles(front, items, related_article_type):
+    """Grava em article-meta o documento que este corrige, retrata, comenta etc.
+
+    ``items``: [{"doi": ...} | {"uri": ...}]. Sem ``related_article_type``
+    nada é gravado, porque um tipo fora da regra do packtools é erro.
+    """
+    if not related_article_type or not items:
+        return []
+    meta = front.find("article-meta")
+    if meta is None:
+        return []
+    existing = {
+        (node.get(f"{{{XLINK_NS}}}href") or "").casefold()
+        for node in meta.findall("related-article")
+    }
+    anchor = next(
+        (
+            child
+            for child in meta
+            if isinstance(child.tag, str)
+            and etree.QName(child).localname in AFTER_RELATED_ARTICLE
+        ),
+        None,
+    )
+    created = []
+    for item in items:
+        if not isinstance(item, dict):
+            continue
+        doi = str(item.get("doi") or "").strip()
+        uri = str(item.get("uri") or "").strip()
+        href = doi or uri
+        if not href or href.casefold() in existing:
+            continue
+        existing.add(href.casefold())
+        node = etree.Element("related-article")
+        node.set("related-article-type", related_article_type)
+        node.set("id", f"ra{len(meta.findall('related-article')) + 1}")
+        node.set(f"{{{XLINK_NS}}}href", href)
+        node.set("ext-link-type", "doi" if doi else "uri")
+        if anchor is not None:
+            anchor.addprevious(node)
+        else:
+            meta.append(node)
+        created.append(node)
+    return created
+
+
 def parse_fragment(xml, expected_tags):
     if xml is None or not str(xml).strip():
         raise ValueError("Empty XML fragment")
@@ -50,8 +110,11 @@ def generate_xml_sps(
     article_type="research-article",
     language=None,
     specific_use="sps-1.10",
+    related_articles=None,
+    related_article_type=None,
 ):
     front = parse_fragment(front_xml, ("front",))
+    append_related_articles(front, related_articles, related_article_type)
     body = parse_fragment(body_xml, ("body",))
     back_root = parse_fragment(back_xml, ("ref-list", "back"))
     if etree.QName(back_root).localname == "back":

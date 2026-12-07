@@ -520,7 +520,10 @@ def apply_figure_urls(html_content, figure_urls, xml_text=None):
 
 
 def preview_article_xml(manuscript, part):
-    from manuscript.services.marking import build_manuscript_ref_list_xml
+    from manuscript.services.assembly import (
+        manuscript_back_xml,
+        related_articles_kwargs,
+    )
     from xml_manager.assembly import generate_xml_sps
 
     if part == "article" and (manuscript.assembled_xml or "").strip():
@@ -529,7 +532,7 @@ def preview_article_xml(manuscript, part):
     body = (manuscript.body_marked_xml or "").strip()
     back = ""
     if part in ("back", "article"):
-        back = (build_manuscript_ref_list_xml(manuscript) or "").strip()
+        back = manuscript_back_xml(manuscript)
     required = {
         "front": front,
         "body": body,
@@ -546,6 +549,7 @@ def preview_article_xml(manuscript, part):
             article_type=manuscript.article_type,
             language=manuscript.language or None,
             specific_use=manuscript.specific_use,
+            **related_articles_kwargs(manuscript),
         )
     except ValueError as exc:
         raise ManuscriptPreviewError("invalid xml") from exc
