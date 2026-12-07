@@ -2339,3 +2339,27 @@ msgstr "Adicionar identificador"
 
 msgid "Identifier type"
 msgstr "Tipo de identificador"
+
+#: manuscript/models.py
+msgid "Document group"
+msgstr "Grupo do documento"
+
+#: manuscript/document_groups.py
+msgid "Documento completo (Grupo A)"
+msgstr "Documento completo (Grupo A)"
+
+#: manuscript/document_groups.py
+msgid "Documento simples (Grupo B)"
+msgstr "Documento simples (Grupo B)"
+
+#: manuscript/models.py
+msgid "Documento simples"
+msgstr "Documento simples"
+
+#: manuscript/models.py manuscript/wagtail_hooks.py
+msgid "Documentos simples"
+msgstr "Documentos simples"
+
+#: manuscript/forms.py
+msgid "Optional. Extracts the text, the notes and the references."
+msgstr "Opcional. Extrai o texto, as notas e as referências."
