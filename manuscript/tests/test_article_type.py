@@ -3,6 +3,7 @@ from django.test import TestCase
 from django.urls import reverse
 from wagtail.snippets.models import get_snippet_models
 
+from manuscript.document_groups import FULL_ARTICLE_TYPES
 from manuscript.forms import ManuscriptCreateForm
 from manuscript.models import ArticleType, Manuscript
 from manuscript.sps_article_types import SPS_ARTICLE_TYPES
@@ -30,9 +31,9 @@ class ManuscriptArticleTypeFormTests(TestCase):
         self.assertEqual(field.__class__.__name__, "ChoiceField")
         codes = [code for code, _label in field.choices]
         expected = list(
-            ArticleType.objects.order_by("sort_order", "code").values_list(
-                "code", flat=True
-            )
+            ArticleType.objects.filter(code__in=FULL_ARTICLE_TYPES)
+            .order_by("sort_order", "code")
+            .values_list("code", flat=True)
         )
         self.assertEqual(codes, expected)
         self.assertEqual(field.initial, "research-article")
