@@ -225,6 +225,22 @@ def manuscripts_for_user(user):
     return queryset.filter(creator=user)
 
 
+class SimpleDocument(Manuscript):
+    """Documento do Grupo B, listado no menu "Documentos simples"."""
+
+    class Meta:
+        proxy = True
+        verbose_name = _("Documento simples")
+        verbose_name_plural = _("Documentos simples")
+
+
+def simple_documents_for_user(user):
+    queryset = SimpleDocument.objects.filter(document_group=DocumentGroup.SIMPLE)
+    if getattr(user, "is_superuser", False):
+        return queryset
+    return queryset.filter(creator=user)
+
+
 class ManuscriptFigureFile(Orderable):
     manuscript = ParentalKey(
         Manuscript,

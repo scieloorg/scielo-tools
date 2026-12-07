@@ -2134,3 +2134,27 @@ msgstr ""
 
 #~ msgid "Synchronizing journals from the API, please wait a moment..."
 #~ msgstr "Synchronizing journals from the API, please wait a moment..."
+
+#: manuscript/models.py
+msgid "Document group"
+msgstr "Document group"
+
+#: manuscript/document_groups.py
+msgid "Documento completo (Grupo A)"
+msgstr "Full document (Group A)"
+
+#: manuscript/document_groups.py
+msgid "Documento simples (Grupo B)"
+msgstr "Simple document (Group B)"
+
+#: manuscript/models.py
+msgid "Documento simples"
+msgstr "Simple document"
+
+#: manuscript/models.py manuscript/wagtail_hooks.py
+msgid "Documentos simples"
+msgstr "Simple documents"
+
+#: manuscript/forms.py
+msgid "Optional. Extracts the text, the notes and the references."
+msgstr "Optional. Extracts the text, the notes and the references."
