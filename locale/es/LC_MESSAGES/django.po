@@ -1033,6 +1033,10 @@ msgid "Infos"
 msgstr "Infos"
 
 #: manuscript/templates/wagtailadmin/manuscript/front_infos.html
+msgid "Retrieved the value from Core."
+msgstr "Valor recuperado en el Core."
+
+#: manuscript/templates/wagtailadmin/manuscript/front_infos.html
 msgid "Could not retrieve the value from Core."
 msgstr "No fue posible recuperar el valor en el Core."
 

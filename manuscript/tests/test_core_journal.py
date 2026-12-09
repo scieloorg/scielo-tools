@@ -64,7 +64,7 @@ MARKED = {
 
 @override_settings(CORE_API_BASE_URL="http://core.test", CORE_API_TIMEOUT=3)
 class CoreJournalLookupTests(SimpleTestCase):
-    def test_confirmed_issn_and_issue_produce_no_items(self):
+    def test_confirmed_issn_and_issue_are_reported_as_success(self):
         calls = []
 
         def fake_get(url, headers=None, timeout=None, verify=False, params=None):
@@ -76,7 +76,13 @@ class CoreJournalLookupTests(SimpleTestCase):
         with patch("core.utils.fetch_data.requests.get", side_effect=fake_get):
             infos = lookup_front_core(MARKED)
 
-        self.assertEqual(infos["items"], [])
+        self.assertEqual(
+            infos["items"],
+            [
+                {"field": "issn", "value": "9999-0001", "ok": True},
+                {"field": "issue", "value": "v. 12, n. 3", "ok": True},
+            ],
+        )
         self.assertEqual(infos["journal_title"], "Revista Oficial")
         self.assertEqual(infos["abbrev_journal_title"], "Rev. Of.")
         self.assertEqual(MARKED["journal"]["journal_title"], "Revista Imaginária")
@@ -113,7 +119,13 @@ class CoreJournalLookupTests(SimpleTestCase):
         with patch("core.utils.fetch_data.requests.get", side_effect=fake_get):
             infos = lookup_front_core(MARKED)
 
-        self.assertEqual(infos["items"], [])
+        self.assertEqual(
+            infos["items"],
+            [
+                {"field": "issn", "value": "9999-0002", "ok": True},
+                {"field": "issue", "value": "v. 12, n. 3", "ok": True},
+            ],
+        )
         self.assertEqual(infos["journal_title"], "Revista Oficial")
         self.assertNotIn("abbrev_journal_title", infos)
         self.assertEqual(calls[1], {"issn_electronic": "9999-0002"})
@@ -134,9 +146,9 @@ class CoreJournalLookupTests(SimpleTestCase):
         self.assertEqual(
             infos["items"],
             [
-                {"field": "issn", "value": "9999-0001"},
-                {"field": "issn", "value": "9999-0002"},
-                {"field": "issue", "value": "v. 12, n. 3"},
+                {"field": "issn", "value": "9999-0001", "ok": False},
+                {"field": "issn", "value": "9999-0002", "ok": False},
+                {"field": "issue", "value": "v. 12, n. 3", "ok": False},
             ],
         )
 
@@ -151,7 +163,10 @@ class CoreJournalLookupTests(SimpleTestCase):
 
         self.assertEqual(
             infos["items"],
-            [{"field": "issue", "value": "v. 12, n. 3"}],
+            [
+                {"field": "issn", "value": "9999-0001", "ok": True},
+                {"field": "issue", "value": "v. 12, n. 3", "ok": False},
+            ],
         )
 
     def test_missing_volume_skips_the_issue_request(self):
@@ -169,7 +184,13 @@ class CoreJournalLookupTests(SimpleTestCase):
             infos = lookup_front_core(marked)
 
         self.assertEqual(get.call_count, 1)
-        self.assertEqual(infos["items"], [{"field": "issue", "value": "n. 3"}])
+        self.assertEqual(
+            infos["items"],
+            [
+                {"field": "issn", "value": "9999-0002", "ok": True},
+                {"field": "issue", "value": "n. 3", "ok": False},
+            ],
+        )
 
     def test_issue_uses_the_issn_whose_journal_lookup_failed(self):
         def fake_get(url, headers=None, timeout=None, verify=False, params=None):
@@ -192,8 +213,9 @@ class CoreJournalLookupTests(SimpleTestCase):
         self.assertEqual(
             infos["items"],
             [
-                {"field": "issn", "value": "9999-0001"},
-                {"field": "issn", "value": "9999-0002"},
+                {"field": "issn", "value": "9999-0001", "ok": False},
+                {"field": "issn", "value": "9999-0002", "ok": False},
+                {"field": "issue", "value": "v. 12, n. 3", "ok": True},
             ],
         )
         self.assertNotIn("journal_title", infos)
@@ -216,9 +238,9 @@ class CoreJournalLookupTests(SimpleTestCase):
         self.assertEqual(
             infos["items"],
             [
-                {"field": "issn", "value": "9999-0001"},
-                {"field": "issn", "value": "9999-0002"},
-                {"field": "issue", "value": "v. 12, n. 3"},
+                {"field": "issn", "value": "9999-0001", "ok": False},
+                {"field": "issn", "value": "9999-0002", "ok": False},
+                {"field": "issue", "value": "v. 12, n. 3", "ok": False},
             ],
         )
 
@@ -230,9 +252,9 @@ class CoreJournalLookupTests(SimpleTestCase):
         self.assertEqual(
             infos["items"],
             [
-                {"field": "issn", "value": "9999-0001"},
-                {"field": "issn", "value": "9999-0002"},
-                {"field": "issue", "value": "v. 12, n. 3"},
+                {"field": "issn", "value": "9999-0001", "ok": False},
+                {"field": "issn", "value": "9999-0002", "ok": False},
+                {"field": "issue", "value": "v. 12, n. 3", "ok": False},
             ],
         )
 
@@ -323,7 +345,15 @@ class CoreJournalStoreTests(TestCase):
             self.manuscript.front_marked_xml,
         )
         self.assertNotIn("Revista Imaginária", self.manuscript.front_marked_xml)
-        self.assertEqual(self.manuscript.front_core_infos, {"items": []})
+        self.assertEqual(
+            self.manuscript.front_core_infos,
+            {
+                "items": [
+                    {"field": "issn", "value": "9999-0001", "ok": True},
+                    {"field": "issue", "value": "v. 12, n. 3", "ok": True},
+                ]
+            },
+        )
 
     @override_settings(CORE_API_BASE_URL="http://core.test", CORE_API_TIMEOUT=3)
     def test_store_keeps_marked_abbrev_when_the_api_has_none(self):
@@ -375,7 +405,7 @@ class CoreJournalStoreTests(TestCase):
         self.manuscript.refresh_from_db()
         self.assertEqual(
             self.manuscript.front_core_infos["items"][0],
-            {"field": "issn", "value": ""},
+            {"field": "issn", "value": "", "ok": False},
         )
 
 
@@ -405,6 +435,9 @@ class FrontInfosTabTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, 'data-manuscript-source-tab="infos"')
         self.assertContains(response, "Could not retrieve the value from Core.")
+        self.assertContains(response, "alert-danger")
+        self.assertNotContains(response, "Retrieved the value from Core.")
+        self.assertNotContains(response, "alert-success")
         self.assertContains(response, "9999-0001")
         self.assertContains(response, "v. 12, n. 3")
         content = response.content.decode()
@@ -413,6 +446,31 @@ class FrontInfosTabTests(TestCase):
         self.assertNotIn("<form", panel)
         self.assertNotIn("<textarea", panel)
         self.assertNotIn("<input", panel)
+
+    def test_infos_tab_shows_retrieved_values_in_green(self):
+        self.manuscript.front_core_infos = {
+            "items": [
+                {"field": "issn", "value": "9999-0001", "ok": True},
+                {"field": "issue", "value": "v. 12, n. 3", "ok": False},
+            ]
+        }
+        self.manuscript.save(update_fields=["front_core_infos"])
+        response = self.client.get(
+            reverse("manuscript_step_front", args=[self.manuscript.pk])
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'data-manuscript-source-tab="infos"')
+        self.assertContains(response, "Retrieved the value from Core.")
+        self.assertContains(response, "alert-success")
+        self.assertContains(response, "Could not retrieve the value from Core.")
+        self.assertContains(response, "alert-danger")
+        content = response.content.decode()
+        panel = content.split('data-manuscript-source-panel="infos"', 1)[1]
+        panel = panel.split("</div>", 1)[0]
+        self.assertIn("alert-success", panel)
+        self.assertIn("9999-0001", panel)
+        self.assertIn("alert-danger", panel)
+        self.assertIn("v. 12, n. 3", panel)
 
     def test_infos_tab_is_hidden_when_core_confirmed_both_values(self):
         self.manuscript.front_core_infos = {"items": []}

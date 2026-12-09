@@ -21,17 +21,20 @@ def lookup_front_core(marked):
     journal = _lookup_journal(issns)
 
     items = []
-    if not journal["confirmed"]:
+    if journal["confirmed"]:
+        items.append(_info_item("issn", journal["issn"], ok=True))
+    else:
         issn_values = [entry["value"] for entry in issns] or [""]
-        items.extend({"field": "issn", "value": value} for value in issn_values)
+        items.extend(_info_item("issn", value, ok=False) for value in issn_values)
 
-    if (
-        not volume
-        or not number
-        or not journal["issn"]
-        or not _issue_confirmed(journal["issn"], volume, number)
-    ):
-        items.append({"field": "issue", "value": _issue_value(volume, number)})
+    issue_value = _issue_value(volume, number)
+    issue_ok = bool(
+        volume
+        and number
+        and journal["issn"]
+        and _issue_confirmed(journal["issn"], volume, number)
+    )
+    items.append(_info_item("issue", issue_value, ok=issue_ok))
     infos = {"items": items}
     if journal["title"]:
         infos["journal_title"] = journal["title"]
@@ -84,6 +87,10 @@ def _lookup_journal(issns):
             )
             return _journal_result(True, entry["value"], title, abbrev)
     return _journal_result(False, "")
+
+
+def _info_item(field, value, ok):
+    return {"field": field, "value": value, "ok": ok}
 
 
 def _journal_result(confirmed, issn, title="", abbrev_title=""):

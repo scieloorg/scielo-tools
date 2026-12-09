@@ -1,7 +1,14 @@
 {% load i18n %}
 {% for item in front_core_infos.items %}
-    <p class="alert alert-info">
-        {% trans "Could not retrieve the value from Core." %}
-        {% if item.value %}{{ item.value }}{% endif %}
-    </p>
+    {% if item.ok %}
+        <p class="alert alert-success">
+            {% trans "Retrieved the value from Core." %}
+            {% if item.value %}{{ item.value }}{% endif %}
+        </p>
+    {% else %}
+        <p class="alert alert-danger">
+            {% trans "Could not retrieve the value from Core." %}
+            {% if item.value %}{{ item.value }}{% endif %}
+        </p>
+    {% endif %}
 {% endfor %}
