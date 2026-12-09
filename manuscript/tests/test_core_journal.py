@@ -88,7 +88,7 @@ class CoreJournalLookupTests(SimpleTestCase):
         self.assertEqual(MARKED["journal"]["journal_title"], "Revista Imaginária")
         self.assertEqual(
             calls[0],
-            ("http://core.test/api/v1/journal/", {"issn_print": "9999-0001"}, 3),
+            ("http://core.test/api/v1/journal/", {"issns": "9999-0001"}, 3),
         )
         self.assertEqual(
             calls[1],
@@ -105,7 +105,7 @@ class CoreJournalLookupTests(SimpleTestCase):
 
         def fake_get(url, headers=None, timeout=None, verify=False, params=None):
             calls.append(params)
-            if url.endswith("/api/v1/journal/") and "issn_print" in params:
+            if url.endswith("/api/v1/journal/") and params.get("issns") == "9999-0001":
                 return _Response(_journal_payload(count=0))
             if url.endswith("/api/v1/journal/"):
                 return _Response(
@@ -128,7 +128,8 @@ class CoreJournalLookupTests(SimpleTestCase):
         )
         self.assertEqual(infos["journal_title"], "Revista Oficial")
         self.assertNotIn("abbrev_journal_title", infos)
-        self.assertEqual(calls[1], {"issn_electronic": "9999-0002"})
+        self.assertEqual(calls[0], {"issns": "9999-0001"})
+        self.assertEqual(calls[1], {"issns": "9999-0002"})
         self.assertEqual(
             calls[2],
             {"issn": "9999-0002", "volume": "12", "number": "3"},
@@ -177,7 +178,7 @@ class CoreJournalLookupTests(SimpleTestCase):
 
         def fake_get(url, headers=None, timeout=None, verify=False, params=None):
             self.assertTrue(url.endswith("/api/v1/journal/"))
-            self.assertEqual(params, {"issn_electronic": "9999-0002"})
+            self.assertEqual(params, {"issns": "9999-0002"})
             return _Response(_journal_payload())
 
         with patch("core.utils.fetch_data.requests.get", side_effect=fake_get) as get:
@@ -194,7 +195,10 @@ class CoreJournalLookupTests(SimpleTestCase):
 
     def test_issue_uses_the_issn_whose_journal_lookup_failed(self):
         def fake_get(url, headers=None, timeout=None, verify=False, params=None):
-            if url.endswith("/api/v1/journal/") and "issn_print" in (params or {}):
+            if (
+                url.endswith("/api/v1/journal/")
+                and (params or {}).get("issns") == "9999-0001"
+            ):
                 return _Response({"count": 0, "results": []})
             if url.endswith("/api/v1/journal/"):
                 return _Response("down", status_code=503)

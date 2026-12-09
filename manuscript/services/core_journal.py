@@ -24,8 +24,7 @@ def lookup_front_core(marked):
     if journal["confirmed"]:
         items.append(_info_item("issn", journal["issn"], ok=True))
     else:
-        issn_values = [entry["value"] for entry in issns] or [""]
-        items.extend(_info_item("issn", value, ok=False) for value in issn_values)
+        items.extend(_info_item("issn", value, ok=False) for value in (issns or [""]))
 
     issue_value = _issue_value(volume, number)
     issue_ok = bool(
@@ -65,14 +64,11 @@ def store_front_core_infos(manuscript, marked):
 
 
 def _lookup_journal(issns):
-    for entry in issns:
+    for value in issns:
         try:
-            payload = _get_json(
-                "/api/v1/journal/",
-                {entry["param"]: entry["value"]},
-            )
+            payload = _get_json("/api/v1/journal/", {"issns": value})
         except CoreLookupError:
-            return _journal_result(False, entry["value"])
+            return _journal_result(False, value)
         if payload["count"] > 0:
             record = payload["results"][0]
             if not isinstance(record, dict):
@@ -81,11 +77,11 @@ def _lookup_journal(issns):
             abbrev = _plain(record.get("short_title"))
             logger.info(
                 "Core journal confirmed issn=%s title=%s abbrev=%s",
-                entry["value"],
+                value,
                 title,
                 abbrev,
             )
-            return _journal_result(True, entry["value"], title, abbrev)
+            return _journal_result(True, value, title, abbrev)
     return _journal_result(False, "")
 
 
@@ -145,15 +141,15 @@ def _journal_issns(marked):
     journal = marked.get("journal")
     if not isinstance(journal, dict):
         return []
-    entries = {}
+    values = []
+    seen = set()
     for item in journal.get("issns") or []:
         value = _plain(item.get("value"))
-        if not value:
+        if not value or value in seen:
             continue
-        pub_type = _plain(item.get("pub_type")).lower()
-        param = {"ppub": "issn_print", "epub": "issn_electronic"}.get(pub_type, "issn")
-        entries.setdefault((param, value), {"value": value, "param": param})
-    return list(entries.values())
+        seen.add(value)
+        values.append(value)
+    return values
 
 
 def _issue_value(volume, number):
