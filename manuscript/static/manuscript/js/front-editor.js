@@ -662,7 +662,54 @@ function frontMarkedFromForm(root, marked) {
     return data;
 }
 
-function renderFrontEditor(container, marked) {
+function coreItemFor(coreInfos, field, value) {
+    const items = (coreInfos && coreInfos.items) || [];
+    return items.find((item) => {
+        if (!item || item.field !== field) {
+            return false;
+        }
+        if (value === null) {
+            return true;
+        }
+        return String(item.value || "") === String(value || "");
+    });
+}
+
+function prependCoreNote(wrap, item) {
+    if (!wrap || !item) {
+        return;
+    }
+    const note = document.createElement("p");
+    note.className = item.ok
+        ? "manuscript-core-note is-ok"
+        : "manuscript-core-note is-missing";
+    const text = document.createElement("span");
+    text.textContent = item.ok
+        ? manuscriptT("coreFound", "Found in the SciELO database.")
+        : manuscriptT("coreMissing", "Not found in the SciELO database.");
+    const help = document.createElement("span");
+    help.className = "manuscript-core-help";
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "manuscript-core-help-button";
+    button.textContent = "?";
+    const tip = manuscriptT(
+        "coreDataHelp",
+        "If this data exists in SciELO, get in touch."
+    );
+    button.setAttribute("aria-label", tip);
+    const tooltip = document.createElement("span");
+    tooltip.className = "manuscript-core-help-tip";
+    tooltip.setAttribute("role", "tooltip");
+    tooltip.textContent = tip;
+    help.appendChild(button);
+    help.appendChild(tooltip);
+    note.appendChild(text);
+    note.appendChild(help);
+    wrap.insertBefore(note, wrap.firstChild);
+}
+
+function renderFrontEditor(container, marked, coreInfos) {
     const data = marked || {};
     const journal = journalOf(data);
     container.innerHTML = "";
@@ -698,7 +745,11 @@ function renderFrontEditor(container, marked) {
     const issnList = document.createElement("div");
     issnList.dataset.issnList = "1";
     const issns = journal.issns && journal.issns.length ? journal.issns : [{ pub_type: "epub", value: "" }];
-    issns.forEach((item) => issnList.appendChild(createIssnRow(item)));
+    issns.forEach((item) => {
+        issnList.appendChild(
+            createIssnRow(item, coreItemFor(coreInfos, "issn", item.value || ""))
+        );
+    });
     container.appendChild(issnList);
     const addIssn = document.createElement("button");
     addIssn.type = "button";
@@ -712,8 +763,11 @@ function renderFrontEditor(container, marked) {
 
     const fascicle = document.createElement("div");
     fascicle.className = "manuscript-field-grid";
-    appendField(fascicle, "volume", "Volume", "volume", data.volume || "");
-    appendField(fascicle, "issue", "Issue", "issue", data.issue || "");
+    const volumeWrap = appendField(fascicle, "volume", "Volume", "volume", data.volume || "");
+    const issueWrap = appendField(fascicle, "issue", "Issue", "issue", data.issue || "");
+    const issueCore = coreItemFor(coreInfos, "issue", null);
+    prependCoreNote(volumeWrap, issueCore);
+    prependCoreNote(issueWrap, issueCore);
     appendField(fascicle, "elocationId", "Elocation id", "elocation_id", data.elocation_id || "");
     appendField(fascicle, "firstPage", "First page", "fpage", data.fpage || "");
     appendField(fascicle, "lastPage", "Last page", "lpage", data.lpage || "");
@@ -1102,11 +1156,12 @@ function issnTypeChoices() {
     ];
 }
 
-function createIssnRow(item) {
+function createIssnRow(item, coreItem) {
     const row = document.createElement("div");
     row.className = "manuscript-field-grid";
     row.dataset.issnRow = "1";
-    appendField(row, "issn", "ISSN", "issn", item.value || "");
+    const issnWrap = appendField(row, "issn", "ISSN", "issn", item.value || "");
+    prependCoreNote(issnWrap, coreItem);
     appendField(row, "issnType", "ISSN type", "issn_type", item.pub_type || "epub", {
         choices: issnTypeChoices(),
     });
@@ -1334,7 +1389,7 @@ document.addEventListener("DOMContentLoaded", () => {
     if (!container) {
         return;
     }
-    renderFrontEditor(container, config.marked || {});
+    renderFrontEditor(container, config.marked || {}, config.coreInfos || {});
 
     const saveButton = document.getElementById("front-save-draft");
     if (!saveButton) {

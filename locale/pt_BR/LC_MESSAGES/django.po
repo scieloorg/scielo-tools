@@ -947,13 +947,17 @@ msgstr "tags XML"
 msgid "Infos"
 msgstr "Infos"
 
-#: manuscript/templates/wagtailadmin/manuscript/front_infos.html
-msgid "Retrieved the value from Core."
-msgstr "Valor resgatado no Core."
+#: manuscript/i18n.py
+msgid "Found in the SciELO database."
+msgstr "Existente na base de dados do SciELO."
 
-#: manuscript/templates/wagtailadmin/manuscript/front_infos.html
-msgid "Could not retrieve the value from Core."
-msgstr "Não foi possível resgatar o valor no Core."
+#: manuscript/i18n.py
+msgid "Not found in the SciELO database."
+msgstr "Não encontrado na base de dados do SciELO."
+
+#: manuscript/i18n.py
+msgid "If this data exists in SciELO, get in touch."
+msgstr "Se existe esse dado no SciELO, entre em contato."
 
 #: manuscript/templates/wagtailadmin/manuscript/step_front.html:58
 msgid "Tag"

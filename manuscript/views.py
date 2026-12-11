@@ -386,22 +386,7 @@ def step_front(request, pk):
         save_front_marked(manuscript, aligned, user=request.user)
     context = _wizard_context(request, manuscript, "front", form)
     context["marked_json"] = json.dumps(manuscript.front_marked or {})
-    tag_counts = {}
-    xml_text = (manuscript.front_marked_xml or "").strip()
-    if xml_text:
-        try:
-            root = etree.fromstring(xml_text.encode("utf-8"))
-        except etree.XMLSyntaxError:
-            root = None
-        if root is not None:
-            for node in root.iter():
-                tag = etree.QName(node).localname
-                tag_counts[tag] = tag_counts.get(tag, 0) + 1
-    context["front_tag_stats"] = sorted(
-        tag_counts.items(), key=lambda item: (-item[1], item[0])
-    )
-    context["front_tag_stats_total"] = sum(tag_counts.values())
-    context["front_core_infos"] = manuscript.front_core_infos
+    context["core_infos_json"] = json.dumps(manuscript.front_core_infos or {})
     return render(request, "wagtailadmin/manuscript/step_front.html", context)
 
 

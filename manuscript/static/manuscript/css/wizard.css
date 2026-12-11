@@ -359,6 +359,64 @@
     margin-bottom: 0.75rem;
 }
 
+.manuscript-core-note {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.3rem;
+    margin: 0 0 0.2rem;
+    font-size: 0.75rem;
+    line-height: 1.3;
+}
+
+.manuscript-core-note.is-ok {
+    color: var(--scielo-positive, #2c9d45);
+}
+
+.manuscript-core-note.is-missing {
+    color: var(--scielo-danger, #dc3545);
+}
+
+.manuscript-core-help {
+    position: relative;
+    display: inline-flex;
+    flex: 0 0 auto;
+}
+
+.manuscript-core-help-button {
+    width: 0.95rem;
+    height: 0.95rem;
+    margin: 0;
+    padding: 0;
+    border: 1px solid currentColor;
+    border-radius: 50%;
+    background: transparent;
+    color: inherit;
+    font-size: 0.65rem;
+    line-height: 0.95rem;
+    cursor: help;
+}
+
+.manuscript-core-help-tip {
+    display: none;
+    position: absolute;
+    z-index: 40;
+    top: calc(100% + 0.25rem);
+    left: 0;
+    width: 14rem;
+    padding: 0.35rem 0.5rem;
+    border-radius: 0.25rem;
+    background: var(--scielo-text-emphasis, #00314c);
+    color: var(--scielo-white, #fff);
+    font-size: 0.75rem;
+    font-weight: 400;
+    line-height: 1.3;
+}
+
+.manuscript-core-help:hover .manuscript-core-help-tip,
+.manuscript-core-help:focus-within .manuscript-core-help-tip {
+    display: block;
+}
+
 .manuscript-field-grid {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));

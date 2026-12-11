@@ -413,7 +413,7 @@ class CoreJournalStoreTests(TestCase):
         )
 
 
-class FrontInfosTabTests(TestCase):
+class FrontCoreNoteTests(TestCase):
     def setUp(self):
         self.user = get_user_model().objects.create_superuser(
             username="editor", email="editor@example.com", password="secret"
@@ -425,33 +425,7 @@ class FrontInfosTabTests(TestCase):
             front_marked_xml="<article><front/></article>",
         )
 
-    def test_infos_tab_shows_only_unretrieved_values(self):
-        self.manuscript.front_core_infos = {
-            "items": [
-                {"field": "issn", "value": "9999-0001"},
-                {"field": "issue", "value": "v. 12, n. 3"},
-            ]
-        }
-        self.manuscript.save(update_fields=["front_core_infos"])
-        response = self.client.get(
-            reverse("manuscript_step_front", args=[self.manuscript.pk])
-        )
-        self.assertEqual(response.status_code, 200)
-        self.assertContains(response, 'data-manuscript-source-tab="infos"')
-        self.assertContains(response, "Could not retrieve the value from Core.")
-        self.assertContains(response, "alert-danger")
-        self.assertNotContains(response, "Retrieved the value from Core.")
-        self.assertNotContains(response, "alert-success")
-        self.assertContains(response, "9999-0001")
-        self.assertContains(response, "v. 12, n. 3")
-        content = response.content.decode()
-        panel = content.split('data-manuscript-source-panel="infos"', 1)[1]
-        panel = panel.split("</div>", 1)[0]
-        self.assertNotIn("<form", panel)
-        self.assertNotIn("<textarea", panel)
-        self.assertNotIn("<input", panel)
-
-    def test_infos_tab_shows_retrieved_values_in_green(self):
+    def test_core_status_is_passed_to_the_editor(self):
         self.manuscript.front_core_infos = {
             "items": [
                 {"field": "issn", "value": "9999-0001", "ok": True},
@@ -463,20 +437,42 @@ class FrontInfosTabTests(TestCase):
             reverse("manuscript_step_front", args=[self.manuscript.pk])
         )
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, 'data-manuscript-source-tab="infos"')
-        self.assertContains(response, "Retrieved the value from Core.")
-        self.assertContains(response, "alert-success")
-        self.assertContains(response, "Could not retrieve the value from Core.")
-        self.assertContains(response, "alert-danger")
+        self.assertNotContains(response, 'data-manuscript-source-tab="infos"')
+        self.assertNotContains(response, 'data-manuscript-source-tab="stats"')
+        self.assertContains(response, "Found in the SciELO database.")
+        self.assertContains(response, "Not found in the SciELO database.")
+        self.assertContains(response, "If this data exists in SciELO, get in touch.")
+        self.assertNotContains(
+            response, "It is important that this data exists in SciELO."
+        )
         content = response.content.decode()
-        panel = content.split('data-manuscript-source-panel="infos"', 1)[1]
-        panel = panel.split("</div>", 1)[0]
-        self.assertIn("alert-success", panel)
-        self.assertIn("9999-0001", panel)
-        self.assertIn("alert-danger", panel)
-        self.assertIn("v. 12, n. 3", panel)
+        self.assertIn('"field": "issn"', content)
+        self.assertIn('"value": "9999-0001"', content)
+        self.assertIn('"ok": true', content)
+        self.assertIn('"field": "issue"', content)
+        self.assertIn('"value": "v. 12, n. 3"', content)
+        self.assertIn('"ok": false', content)
 
-    def test_infos_tab_is_hidden_when_core_confirmed_both_values(self):
+    def test_unconfirmed_items_are_passed_without_ok(self):
+        self.manuscript.front_core_infos = {
+            "items": [
+                {"field": "issn", "value": "9999-0001"},
+                {"field": "issue", "value": "v. 12, n. 3"},
+            ]
+        }
+        self.manuscript.save(update_fields=["front_core_infos"])
+        response = self.client.get(
+            reverse("manuscript_step_front", args=[self.manuscript.pk])
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertNotContains(response, 'data-manuscript-source-tab="infos"')
+        content = response.content.decode()
+        self.assertIn('"field": "issn"', content)
+        self.assertIn('"value": "9999-0001"', content)
+        self.assertIn('"field": "issue"', content)
+        self.assertNotIn('"ok"', content)
+
+    def test_empty_core_infos_keep_source_tabs(self):
         self.manuscript.front_core_infos = {"items": []}
         self.manuscript.save(update_fields=["front_core_infos"])
         response = self.client.get(
@@ -485,3 +481,4 @@ class FrontInfosTabTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertNotContains(response, 'data-manuscript-source-tab="infos"')
         self.assertContains(response, 'data-manuscript-source-tab="marked"')
+        self.assertContains(response, 'coreInfos: {"items": []}')

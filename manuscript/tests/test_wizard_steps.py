@@ -9,7 +9,6 @@ from django.test import TestCase
 from django.urls import reverse
 from django.utils.translation import gettext as _
 from django.utils.translation import override
-from lxml import etree
 from PIL import Image
 from wagtail.images import get_image_model
 from wagtail.models import Collection
@@ -423,44 +422,16 @@ class WizardStepLabelTests(TestCase):
         self.assertIn('name="front_marked_xml"', marked_panel)
         self.assertIn('value="save_marked_xml"', marked_panel)
 
-    def test_front_step_shows_tag_statistics_after_marking(self):
-        front_marked_xml = get_front_xml(
-            {
-                "titles": [
-                    {"kind": "main", "text": "Marked front title", "language": "en"}
-                ],
-                "abstracts": [
-                    {"kind": "main", "title": "Abstract", "text": "English abstract."}
-                ],
-                "keywords": [
-                    {
-                        "language": "en",
-                        "title": "Keywords",
-                        "keywords": ["Forest birds", "Cerrado"],
-                    }
-                ],
-            }
-        )
-        self.manuscript.front_marked_xml = front_marked_xml
+    def test_front_step_omits_tag_statistics_after_marking(self):
+        self.manuscript.front_marked_xml = "<article><front/></article>"
         self.manuscript.save(update_fields=["front_marked_xml"])
         response = self.client.get(
             reverse("manuscript_step_front", args=[self.manuscript.pk])
         )
         self.assertEqual(response.status_code, 200)
-        content = response.content.decode()
-        self.assertIn('data-manuscript-source-tab="stats"', content)
-        self.assertIn('data-manuscript-source-panel="stats"', content)
-        tabs = content.split('role="tablist"', 1)[1].split("</div>", 1)[0]
-        self.assertLess(tabs.find("Marked text"), tabs.find("XML tags"))
-        stats_panel = content.split('data-manuscript-source-panel="stats"', 1)[1]
-        self.assertIn("<code>kwd</code>", stats_panel)
-        self.assertIn("<code>article-title</code>", stats_panel)
-        self.assertRegex(stats_panel, r"<code>kwd</code></td>\s*<td>2</td>")
-        self.assertRegex(stats_panel, r"<code>article-title</code></td>\s*<td>1</td>")
-        expected_total = sum(
-            1 for _ in etree.fromstring(front_marked_xml.encode("utf-8")).iter()
-        )
-        self.assertRegex(stats_panel, rf"<th>Total</th>\s*<th>{expected_total}</th>")
+        self.assertContains(response, 'data-manuscript-source-tab="marked"')
+        self.assertNotContains(response, 'data-manuscript-source-tab="stats"')
+        self.assertNotContains(response, 'data-manuscript-source-tab="infos"')
 
     def test_save_marked_xml_updates_manuscript(self):
         front_marked_xml = get_front_xml(
