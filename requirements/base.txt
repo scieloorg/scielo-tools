@@ -12,7 +12,7 @@ django-celery-beat==2.9.0  # https://github.com/celery/django-celery-beat
 django_celery_results==2.6.0
 lxml>=6.1.0
 python-docx==1.2.0
-Pillow==12.3.0
+Pillow==13.0.0
 
 # Wagtail
 # ------------------------------------------------------------------------------
