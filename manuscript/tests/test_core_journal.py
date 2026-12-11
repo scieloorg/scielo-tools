@@ -217,13 +217,45 @@ class CoreJournalLookupTests(SimpleTestCase):
         self.assertEqual(
             infos["items"],
             [
-                {"field": "issn", "value": "9999-0001", "ok": False},
-                {"field": "issn", "value": "9999-0002", "ok": False},
+                {"field": "issn", "value": "9999-0002", "ok": True},
                 {"field": "issue", "value": "v. 12, n. 3", "ok": True},
             ],
         )
         self.assertNotIn("journal_title", infos)
         self.assertNotIn("abbrev_journal_title", infos)
+
+    def test_issue_confirms_the_issn_when_the_journal_endpoint_rejects_the_filter(self):
+        def fake_get(url, headers=None, timeout=None, verify=False, params=None):
+            if url.endswith("/api/v1/journal/"):
+                return _Response("bad filter", status_code=400)
+            return _Response(
+                {
+                    "count": 1,
+                    "results": [
+                        {
+                            "volume": "12",
+                            "number": "3",
+                            "journal": {
+                                "title": "Revista da API",
+                                "short_title": "Rev. API",
+                            },
+                        }
+                    ],
+                }
+            )
+
+        with patch("core.utils.fetch_data.requests.get", side_effect=fake_get):
+            infos = lookup_front_core(MARKED)
+
+        self.assertEqual(
+            infos["items"],
+            [
+                {"field": "issn", "value": "9999-0001", "ok": True},
+                {"field": "issue", "value": "v. 12, n. 3", "ok": True},
+            ],
+        )
+        self.assertEqual(infos["journal_title"], "Revista da API")
+        self.assertEqual(infos["abbrev_journal_title"], "Rev. API")
 
     def test_http_error_does_not_raise_and_still_checks_the_issue(self):
         def fake_get(url, headers=None, timeout=None, verify=False, params=None):
@@ -441,7 +473,10 @@ class FrontCoreNoteTests(TestCase):
         self.assertNotContains(response, 'data-manuscript-source-tab="stats"')
         self.assertContains(response, "Found in the SciELO database.")
         self.assertContains(response, "Not found in the SciELO database.")
-        self.assertContains(response, "If this data exists in SciELO, get in touch.")
+        self.assertContains(
+            response,
+            "If you believe this data exists in SciELO, get in touch so we can check.",
+        )
         self.assertNotContains(
             response, "It is important that this data exists in SciELO."
         )

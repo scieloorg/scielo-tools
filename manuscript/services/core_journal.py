@@ -19,6 +19,17 @@ def lookup_front_core(marked):
     number = _plain(marked.get("issue"))
 
     journal = _lookup_journal(issns)
+    issue_record = None
+    if volume and number and journal["issn"]:
+        issue_record = _issue_record(journal["issn"], volume, number)
+    if issue_record is not None and not journal["confirmed"]:
+        embedded = issue_record.get("journal")
+        title = ""
+        abbrev = ""
+        if isinstance(embedded, dict):
+            title = _plain(embedded.get("title"))
+            abbrev = _plain(embedded.get("short_title"))
+        journal = _journal_result(True, journal["issn"], title, abbrev)
 
     items = []
     if journal["confirmed"]:
@@ -27,13 +38,7 @@ def lookup_front_core(marked):
         items.extend(_info_item("issn", value, ok=False) for value in (issns or [""]))
 
     issue_value = _issue_value(volume, number)
-    issue_ok = bool(
-        volume
-        and number
-        and journal["issn"]
-        and _issue_confirmed(journal["issn"], volume, number)
-    )
-    items.append(_info_item("issue", issue_value, ok=issue_ok))
+    items.append(_info_item("issue", issue_value, ok=issue_record is not None))
     infos = {"items": items}
     if journal["title"]:
         infos["journal_title"] = journal["title"]
@@ -109,15 +114,20 @@ def _apply_core_titles(journal, journal_title, abbrev_title):
     return changed
 
 
-def _issue_confirmed(issn, volume, number):
+def _issue_record(issn, volume, number):
     try:
         payload = _get_json(
             "/api/v1/issue/",
             {"issn": issn, "volume": volume, "number": number},
         )
     except CoreLookupError:
-        return False
-    return payload["count"] > 0
+        return None
+    if not payload.get("count"):
+        return None
+    results = payload.get("results") or []
+    if results and isinstance(results[0], dict):
+        return results[0]
+    return {}
 
 
 def _get_json(path, params):

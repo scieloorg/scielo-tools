@@ -1041,8 +1041,8 @@ msgid "Not found in the SciELO database."
 msgstr "No encontrado en la base de datos de SciELO."
 
 #: manuscript/i18n.py
-msgid "If this data exists in SciELO, get in touch."
-msgstr "Si este dato existe en SciELO, póngase en contacto."
+msgid "If you believe this data exists in SciELO, get in touch so we can check."
+msgstr "Si cree que este dato existe en SciELO, póngase en contacto para que lo verifiquemos."
 
 #: manuscript/templates/wagtailadmin/manuscript/step_front.html:58
 msgid "Tag"

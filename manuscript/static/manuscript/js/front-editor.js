@@ -695,7 +695,7 @@ function prependCoreNote(wrap, item) {
     button.textContent = "?";
     const tip = manuscriptT(
         "coreDataHelp",
-        "If this data exists in SciELO, get in touch."
+        "If you believe this data exists in SciELO, get in touch so we can check."
     );
     button.setAttribute("aria-label", tip);
     const tooltip = document.createElement("span");

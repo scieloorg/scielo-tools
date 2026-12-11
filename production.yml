@@ -21,6 +21,8 @@ services:
       dockerfile: ./compose/production/django/Dockerfile
       pull: false
     container_name: scielo_tools_production_django
+    ports:
+      - "5000:5000"
     command: /start
 
   postgres:
@@ -56,21 +58,6 @@ services:
       retries: 40
       start_period: 900s
 
-  traefik:
-    build:
-      context: .
-      dockerfile: ./compose/production/traefik/Dockerfile
-      pull: false
-    image: scielo_tools_production_traefik
-    container_name: scielo_tools_production_traefik
-    depends_on:
-      - django
-    volumes:
-      - production_traefik:/etc/traefik/acme
-    ports:
-      - "80:80"
-      - "443:443"
-
   celeryworker:
     <<: *django
     container_name: scielo_tools_production_celeryworker
@@ -103,5 +90,4 @@ services:
 
 volumes:
   production_postgres_data:
-  production_traefik:
   production_ollama_data:
