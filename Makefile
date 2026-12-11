@@ -2,7 +2,8 @@ COMPOSE_FILE ?= local.yml
 
 export SCMS_BUILD_DATE := $(shell date -u +"%Y-%m-%dT%H:%M:%SZ")
 export SCMS_VCS_REF := $(shell git rev-parse --short HEAD)
-export SCMS_WEBAPP_VERSION := $(shell git describe --tags --abbrev=0 2>/dev/null || echo "0.0.0")
+export SCMS_WEBAPP_VERSION := v0.0.9
+
 
 default: build
 
@@ -63,14 +64,31 @@ django_createsuperuser: ## Create a superuser
 django_bash: ## Open bash in django container
 	docker compose -f $(COMPOSE_FILE) run --rm django bash
 
-test: ## Run tests (pytest default)
-	docker compose -f $(COMPOSE_FILE) run --rm django pytest --reuse-db
+lint: ## Ruff check and format --check
+	docker compose -f $(COMPOSE_FILE) run --rm django ruff check .
+	docker compose -f $(COMPOSE_FILE) run --rm django ruff format --check .
+
+format: ## Ruff format
+	docker compose -f $(COMPOSE_FILE) run --rm django ruff format .
+
+lint-fix: ## Ruff check --fix and format
+	docker compose -f $(COMPOSE_FILE) run --rm django ruff check --fix .
+	docker compose -f $(COMPOSE_FILE) run --rm django ruff format .
+
+test: ## Run tests (pytest default, excludes llama eval)
+	docker compose -f $(COMPOSE_FILE) run --rm django pytest --reuse-db -m "not llama"
+
+test-llama: ## Run Llama reference eval tests (requires Ollama)
+	docker compose -f $(COMPOSE_FILE) run --rm django pytest --reuse-db -m llama reference/tests/test_references.py
 
 test-fast: ## Run tests (pytest failfast)
-	docker compose -f $(COMPOSE_FILE) run --rm django pytest -x --reuse-db
+	docker compose -f $(COMPOSE_FILE) run --rm django pytest -x --reuse-db -m "not llama"
 
-test-cov: ## Run tests with coverage
-	docker compose -f $(COMPOSE_FILE) run --rm django pytest --reuse-db --cov=manuscripts --cov-report=term-missing manuscripts/tests
+test-cov: ## Run tests with coverage (project Django apps)
+	docker compose -f $(COMPOSE_FILE) run --rm django pytest --reuse-db -m "not llama" \
+		--cov=config --cov=core --cov=core_settings --cov=users \
+		--cov=xml_manager --cov=manuscript --cov=reference --cov=front --cov=body \
+		--cov-report=term-missing
 
 test-fresh: ## Recreate test database and run pytest
 	docker compose -f $(COMPOSE_FILE) run --rm django pytest --create-db
@@ -111,6 +129,18 @@ django_dump_auth: ## Dump auth data to fixtures/auth.json
 django_load_auth: ## Load auth data from fixtures/auth.json
 	docker compose -f $(COMPOSE_FILE) run --rm django python manage.py loaddata --database=default fixtures/auth.json
 
+remove_all_references: ## Delete all cached Reference / ElementCitation rows
+	docker compose -f $(COMPOSE_FILE) run --rm django python manage.py remove_all_references --no-input
+
+remove_all_front: ## Delete all cached Front rows
+	docker compose -f $(COMPOSE_FILE) run --rm django python manage.py remove_all_front --no-input
+
+remove_all_body: ## Delete all cached Body rows
+	docker compose -f $(COMPOSE_FILE) run --rm django python manage.py remove_all_body --no-input
+
+remove_all_manuscript: ## Delete all Manuscript rows
+	docker compose -f $(COMPOSE_FILE) run --rm django python manage.py remove_all_manuscript --no-input
+
 dump_data: ## Dump database into timestamped .sql file
 	docker compose -f $(COMPOSE_FILE) exec postgres pg_dumpall -c -U debug > dump_$$(date +%d-%m-%Y"_"%H_%M_%S).sql
 
@@ -119,6 +149,33 @@ restore_data: ## Restore database from backup/latest.sql
 
 volume_down: ## Remove all volumes
 	docker compose -f $(COMPOSE_FILE) down -v
+
+############################################
+## ollama / reference
+############################################
+
+REFERENCE_MODEL ?= llama3.2:3b
+
+ollama_pull: ## Pull Llama model into local ollama container
+	docker compose -f $(COMPOSE_FILE) exec ollama ollama pull $(REFERENCE_MODEL)
+
+############################################
+## JWT
+############################################
+
+JWT_USERNAME ?=
+JWT_PASSWORD ?=
+
+bearer_token: ## eval "$$(make bearer_token JWT_USERNAME=u JWT_PASSWORD=p)" then curl -H "Authorization: Bearer $$TOKEN"
+	@test -n "$(JWT_USERNAME)" && test -n "$(JWT_PASSWORD)" || (echo 'Usage: eval "$$(make bearer_token JWT_USERNAME=user JWT_PASSWORD=pass)"' >&2 && exit 1)
+	@TOKEN=$$(docker compose -f $(COMPOSE_FILE) run --rm -T \
+		-e JWT_USERNAME=$(JWT_USERNAME) \
+		-e JWT_PASSWORD=$(JWT_PASSWORD) \
+		django python manage.py shell -c "from django.contrib.auth import authenticate; from rest_framework_simplejwt.tokens import RefreshToken; import os, sys; user = authenticate(username=os.environ['JWT_USERNAME'], password=os.environ['JWT_PASSWORD']); sys.exit(1) if not user else print(RefreshToken.for_user(user).access_token)" \
+		2>/dev/null | tr -d '\r' | grep -Eo 'eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+' | tail -n 1); \
+	if [ -z "$$TOKEN" ]; then echo "Failed to obtain JWT (check JWT_USERNAME/JWT_PASSWORD)" >&2; exit 1; fi; \
+	printf '%s\n' "$$TOKEN" > .token; \
+	printf "export TOKEN='%s'\n" "$$TOKEN"
 
 ############################################
 ## Cleanup

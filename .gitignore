@@ -11,6 +11,7 @@ venv/
 .envs
 .envs.local
 *.envs
+.token
 
 # Logs
 *.log
@@ -29,6 +30,12 @@ build/
 coverage/
 htmlcov/
 
+# Docs
+docs/*
+!docs/guia/
+docs/guia/*
+!docs/guia/amostras/
+
 # OS
 .DS_Store
 Thumbs.db
@@ -38,3 +45,6 @@ core/media
 /ai/download
 .ai
 .ipython
+
+scripts/
+fixtures/
