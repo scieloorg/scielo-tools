@@ -13,6 +13,7 @@ https://docs.djangoproject.com/en/5.1/ref/settings/
 # Build paths inside the project like this: os.path.join(BASE_DIR, ...)
 
 import os
+from datetime import timedelta
 from pathlib import Path
 
 import environ
@@ -40,7 +41,7 @@ WAGTAIL = [
     "core.home",
     "wagtail.contrib.forms",
     "wagtail.contrib.redirects",
-    'wagtail.contrib.settings',
+    "wagtail.contrib.settings",
     "wagtail_modeladmin",
     "wagtail.embeds",
     "wagtail.sites",
@@ -63,19 +64,24 @@ DJANGO_APPS = [
     "django.contrib.sessions",
     "django.contrib.messages",
     "django.contrib.staticfiles",
-    "django_celery_results"
+    "django_celery_results",
 ]
 
 THIRD_PARTY_APPS = [
-    "compressor",
-    "wagtailautocomplete",
     "django_celery_beat",
+    "rest_framework",
+    "wagtail_json_widget",
 ]
 
 LOCAL_APPS = [
     "users",
     "core",
     "core_settings",
+    "xml_manager",
+    "manuscript",
+    "reference",
+    "front",
+    "body",
 ]
 
 INSTALLED_APPS = DJANGO_APPS + THIRD_PARTY_APPS + LOCAL_APPS + WAGTAIL
@@ -84,7 +90,7 @@ MIDDLEWARE = [
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
-    'django.middleware.locale.LocaleMiddleware',
+    "django.middleware.locale.LocaleMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
@@ -105,7 +111,8 @@ TEMPLATES = [
                 "django.template.context_processors.request",
                 "django.contrib.auth.context_processors.auth",
                 "django.contrib.messages.context_processors.messages",
-                'wagtail.contrib.settings.context_processors.settings',
+                "wagtail.contrib.settings.context_processors.settings",
+                "core_settings.context_processors.webapp_version",
             ],
         },
     },
@@ -125,7 +132,9 @@ DATABASES["default"]["ATOMIC_REQUESTS"] = True
 
 AUTH_PASSWORD_VALIDATORS = [
     {
-        "NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator",
+        "NAME": (
+            "django.contrib.auth.password_validation.UserAttributeSimilarityValidator"
+        ),
     },
     {
         "NAME": "django.contrib.auth.password_validation.MinimumLengthValidator",
@@ -144,19 +153,18 @@ AUTH_PASSWORD_VALIDATORS = [
 LANGUAGE_CODE = "en"
 
 LANGUAGES = [
-    ('pt-br', 'Português (Brasil)'),
-    ('es', 'Español'),
-    ('en', 'English'),
+    ("pt-br", "Português (Brasil)"),
+    ("es", "Español"),
+    ("en", "English"),
 ]
 
 LOCALE_PATHS = [
-    os.path.join(BASE_DIR, 'locale'),
+    os.path.join(BASE_DIR, "locale"),
 ]
 
 TIME_ZONE = "UTC"
 
 USE_I18N = True
-USE_L10N = True
 USE_TZ = True
 
 
@@ -181,8 +189,6 @@ STATICFILES_FINDERS = [
     "django.contrib.staticfiles.finders.FileSystemFinder",
     "django.contrib.staticfiles.finders.AppDirectoriesFinder",
 ]
-
-STATICFILES_FINDERS += ["compressor.finders.CompressorFinder"]
 
 # MEDIA
 # ------------------------------------------------------------------------------
@@ -238,10 +244,22 @@ WAGTAILIMAGES_EXTENSIONS = [
 # This can be omitted to allow all files, but note that this may present a security risk
 # if untrusted users are allowed to upload files -
 # see https://docs.wagtail.org/en/stable/advanced_topics/deploying.html#user-uploaded-files
-WAGTAILDOCS_EXTENSIONS = ['csv', 'docx', 'json', 'key', 'odt', 'pdf', 'pptx', 'rtf', 'txt', 'xlsx', 'zip']
+WAGTAILDOCS_EXTENSIONS = [
+    "csv",
+    "docx",
+    "json",
+    "key",
+    "odt",
+    "pdf",
+    "pptx",
+    "rtf",
+    "txt",
+    "xlsx",
+    "zip",
+]
 
 # https://docs.djangoproject.com/en/dev/ref/settings/#auth-user-model
-AUTH_USER_MODEL = 'users.CustomUser'
+AUTH_USER_MODEL = "users.CustomUser"
 
 # Celery
 # ------------------------------------------------------------------------------
@@ -259,22 +277,23 @@ CELERY_TASK_SERIALIZER = "json"
 # http://docs.celeryproject.org/en/latest/userguide/configuration.html#std:setting-result_serializer
 CELERY_RESULT_SERIALIZER = "json"
 # http://docs.celeryproject.org/en/latest/userguide/configuration.html#task-time-limit
-# TODO: set to whatever value is adequate in your circumstances
 CELERY_TASK_TIME_LIMIT = 5 * 60
 # http://docs.celeryproject.org/en/latest/userguide/configuration.html#task-soft-time-limit
-# TODO: set to whatever value is adequate in your circumstances
-CELERY_TASK_SOFT_TIME_LIMIT = 36000
+CELERY_TASK_SOFT_TIME_LIMIT = 4 * 60
+# https://docs.celeryq.dev/en/stable/userguide/configuration.html#task-track-started
+CELERY_TASK_TRACK_STARTED = True
+CELERY_WORKER_PREFETCH_MULTIPLIER = 1
 # http://docs.celeryproject.org/en/latest/userguide/configuration.html#beat-scheduler
 CELERY_BEAT_SCHEDULER = "django_celery_beat.schedulers:DatabaseScheduler"
 # http://docs.celeryproject.org/en/latest/userguide/configuration.html
 DJANGO_CELERY_BEAT_TZ_AWARE = False
-#CELERY PROMETHEUS DASHBOARD
+# CELERY PROMETHEUS DASHBOARD
 # https://docs.celeryq.dev/en/stable/userguide/configuration.html#worker-send-task-events
 CELERY_WORKER_SEND_TASK_EVENTS = True
 # https://docs.celeryq.dev/en/stable/userguide/configuration.html#std-setting-task_send_sent_event
 CELERY_SEND_TASK_SENT_EVENT = True
 CELERYD_SEND_EVENTS = True
-CE_BUCKETS=1,2.5,5,10,30,60,300,600,900,1800
+CE_BUCKETS = 1, 2.5, 5, 10, 30, 60, 300, 600, 900, 1800
 
 # Celery Results
 # ------------------------------------------------------------------------------
@@ -284,3 +303,61 @@ CELERY_CACHE_BACKEND = "django-cache"
 CELERY_RESULT_EXTENDED = True
 
 DATA_UPLOAD_MAX_NUMBER_FIELDS = 10000
+SILENCED_SYSTEM_CHECKS = ["treebeard.E001"]
+
+REST_FRAMEWORK = {
+    "DEFAULT_PAGINATION_CLASS": "rest_framework.pagination.PageNumberPagination",
+    "PAGE_SIZE": env.int("DRF_PAGE_SIZE", default=10),
+    "DEFAULT_AUTHENTICATION_CLASSES": (
+        "rest_framework_simplejwt.authentication.JWTAuthentication",
+        "rest_framework.authentication.SessionAuthentication",
+    ),
+}
+
+SIMPLE_JWT = {
+    "AUTH_HEADER_TYPES": ("Bearer",),
+    "ACCESS_TOKEN_LIFETIME": timedelta(minutes=60),
+    "REFRESH_TOKEN_LIFETIME": timedelta(days=1),
+}
+
+REFERENCE_ENABLED = env.bool("REFERENCE_ENABLED", default=True)
+REFERENCE_URL = env("REFERENCE_URL", default="")
+REFERENCE_MODEL = env("REFERENCE_MODEL", default="llama3.2:3b")
+REFERENCE_TIMEOUT = env.int("REFERENCE_TIMEOUT", default=300)
+REFERENCE_TOKEN = env("REFERENCE_TOKEN", default="")
+REFERENCE_BATCH_SIZE = env.int("REFERENCE_BATCH_SIZE", default=10)
+REFERENCE_NUM_CTX = env.int("REFERENCE_NUM_CTX", default=8192)
+REFERENCE_KEEP_ALIVE = env("REFERENCE_KEEP_ALIVE", default="-1")
+REFERENCE_REMOTE_ENABLED = env.bool("REFERENCE_REMOTE_ENABLED", default=False)
+REFERENCE_REMOTE_URL = env("REFERENCE_REMOTE_URL", default="")
+REFERENCE_REMOTE_MODEL = env("REFERENCE_REMOTE_MODEL", default="llama3.2:3b")
+REFERENCE_REMOTE_TIMEOUT = env.int("REFERENCE_REMOTE_TIMEOUT", default=300)
+REFERENCE_REMOTE_TOKEN = env("REFERENCE_REMOTE_TOKEN", default="")
+REFERENCE_REMOTE_NUM_CTX = env.int("REFERENCE_REMOTE_NUM_CTX", default=8192)
+REFERENCE_REMOTE_KEEP_ALIVE = env("REFERENCE_REMOTE_KEEP_ALIVE", default="-1")
+
+FRONT_ENABLED = env.bool("FRONT_ENABLED", default=True)
+FRONT_URL = env("FRONT_URL", default="")
+FRONT_MODEL = env("FRONT_MODEL", default="llama3.2:3b")
+FRONT_TIMEOUT = env.int("FRONT_TIMEOUT", default=300)
+FRONT_TOKEN = env("FRONT_TOKEN", default="")
+FRONT_NUM_CTX = env.int("FRONT_NUM_CTX", default=8192)
+FRONT_KEEP_ALIVE = env("FRONT_KEEP_ALIVE", default="-1")
+
+BODY_ENABLED = env.bool("BODY_ENABLED", default=True)
+BODY_URL = env("BODY_URL", default="")
+BODY_MODEL = env("BODY_MODEL", default="llama3.2:3b")
+BODY_TIMEOUT = env.int("BODY_TIMEOUT", default=300)
+BODY_TOKEN = env("BODY_TOKEN", default="")
+BODY_NUM_CTX = env.int("BODY_NUM_CTX", default=32768)
+BODY_KEEP_ALIVE = env("BODY_KEEP_ALIVE", default="-1")
+BODY_CHUNK_CHARS = env.int("BODY_CHUNK_CHARS", default=8000)
+
+LIBREOFFICE_BINARY = env("LIBREOFFICE_BINARY", default="")
+PACKTOOLS_PDF_LAYOUT = env("PACKTOOLS_PDF_LAYOUT", default="")
+
+CORE_API_BASE_URL = env("CORE_API_BASE_URL", default="https://core.scielo.org")
+CORE_API_TIMEOUT = env.int("CORE_API_TIMEOUT", default=10)
+FETCH_DATA_TIMEOUT = env.int("FETCH_DATA_TIMEOUT", default=10)
+
+WEBAPP_VERSION = env("SCMS_WEBAPP_VERSION", default="v0.0.9")
