@@ -13,7 +13,7 @@ class ArticleTypeSnippetTests(TestCase):
         codes = set(ArticleType.objects.values_list("code", flat=True))
         expected = {code for code, _name, _description in SPS_ARTICLE_TYPES}
         self.assertEqual(codes, expected)
-        self.assertEqual(len(expected), 18)
+        self.assertEqual(len(expected), 24)
 
     def test_article_type_is_registered_as_snippet(self):
         self.assertIn(ArticleType, get_snippet_models())

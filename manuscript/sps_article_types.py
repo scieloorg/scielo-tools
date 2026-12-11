@@ -106,4 +106,34 @@ SPS_ARTICLE_TYPES = (
         "Documento que agrega informação ou esclarecimento a um documento "
         "já publicado.",
     ),
+    (
+        "clinical-instruction",
+        "Diretrizes ou normas",
+        "Diretrizes clínicas, normas ou recomendações de prática.",
+    ),
+    (
+        "discussion",
+        "Discussão",
+        "Debate ou discussão sobre um tema ou documento publicado.",
+    ),
+    (
+        "oration",
+        "Discurso",
+        "Texto de discurso, conferência ou pronunciamento.",
+    ),
+    (
+        "obituary",
+        "Obituário",
+        "Registro em memória de uma pessoa falecida.",
+    ),
+    (
+        "reviewer-report",
+        "Parecer de artigo aprovado",
+        "Parecer de revisão por pares de um artigo publicado.",
+    ),
+    (
+        "expression-of-concern",
+        "Manifestação de preocupação",
+        "Alerta sobre possíveis problemas em um documento já publicado.",
+    ),
 )
