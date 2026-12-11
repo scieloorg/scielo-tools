@@ -1,6 +1,7 @@
 setuptools>=68.2.2,<81
 redis==7.4.0  # https://github.com/redis/redis-py
 celery==5.3.6  # pyup: < 6.0  # https://github.com/celery/celery
+hiredis==3.4.0  # https://github.com/redis/hiredis-py
 
 # Django
 # ------------------------------------------------------------------------------
