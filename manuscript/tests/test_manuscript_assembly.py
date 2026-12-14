@@ -299,7 +299,7 @@ class ManuscriptAssemblyTests(TestCase):
         self.manuscript.assembled_xml = (
             "<?xml version='1.0' encoding='UTF-8'?>\n"
             f"{doctype}\n"
-            "<article>"
+            '<article dtd-version="1.1">'
             "<front><journal-meta>"
             '<journal-id journal-id-type="publisher-id">scie</journal-id>'
             '<issn pub-type="epub">0124-4567</issn>'
@@ -325,8 +325,10 @@ class ManuscriptAssemblyTests(TestCase):
                 self.assertTrue(
                     packed.startswith("<?xml version='1.0' encoding='UTF-8'?>")
                 )
-                self.assertIn(' "JATS-journalpublishing1.dtd">', packed)
+                self.assertIn(' "JATS-journalpublishing1-3.dtd">', packed)
                 self.assertNotIn("https://jats.nlm.nih.gov/", packed)
+                # XML salvo com JATS 1.1 sai com @dtd-version de acordo com o DOCTYPE
+                self.assertIn('dtd-version="1.3"', packed)
 
     def test_build_sps_zip_drops_corresp(self):
         self.manuscript.assembled_xml = (
@@ -762,7 +764,7 @@ class ManuscriptAssemblyTests(TestCase):
                 self.assertTrue(
                     packed.startswith("<?xml version='1.0' encoding='UTF-8'?>")
                 )
-                self.assertIn("JATS-journalpublishing1.dtd", packed)
+                self.assertIn("JATS-journalpublishing1-3.dtd", packed)
 
     def test_build_sps_zip_uses_doi_suffix_for_ahead_of_print(self):
         self.manuscript.assembled_xml = (

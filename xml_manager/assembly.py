@@ -6,9 +6,10 @@ XLINK_NS = "http://www.w3.org/1999/xlink"
 MML_NS = "http://www.w3.org/1998/Math/MathML"
 XML_NS = "http://www.w3.org/XML/1998/namespace"
 XML_LANG = f"{{{XML_NS}}}lang"
+JATS_DTD_VERSION = "1.3"
 JATS_DOCTYPE = (
     '<!DOCTYPE article PUBLIC "-//NLM//DTD JATS (Z39.96) Journal Publishing DTD '
-    'v1.1 20151215//EN" "JATS-journalpublishing1.dtd">'
+    'v1.3 20210610//EN" "JATS-journalpublishing1-3.dtd">'
 )
 
 
@@ -216,7 +217,7 @@ def generate_xml_sps(
         "article",
         attrib={
             "article-type": article_type or "research-article",
-            "dtd-version": "1.1",
+            "dtd-version": JATS_DTD_VERSION,
             "specific-use": specific_use or "sps-1.10",
             XML_LANG: xml_lang,
         },
