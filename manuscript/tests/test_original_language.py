@@ -1,10 +1,14 @@
 from django.contrib.auth import get_user_model
+from django.core.exceptions import ValidationError
+from django.db import IntegrityError, transaction
 from django.test import TestCase
 from django.urls import reverse
 from wagtail.snippets.models import get_snippet_models
 
 from manuscript.forms import ManuscriptCreateForm
-from manuscript.models import OriginalLanguage
+from manuscript.models import Manuscript, ManuscriptRole, OriginalLanguage
+from manuscript.services.intake import ManuscriptIntakeError, mark_translation_docx
+from manuscript.sps_article_types import SPS_ARTICLE_TYPES
 from manuscript.sps_languages import SPS_ORIGINAL_LANGUAGES
 
 
@@ -100,3 +104,51 @@ class ManuscriptOriginalLanguageAdminTests(TestCase):
         self.assertContains(response, "pt")
         self.assertContains(response, "en")
         self.assertContains(response, "es")
+
+
+class TranslationLanguageTests(TestCase):
+    def test_translation_language_must_be_in_the_catalog_and_differ(self):
+        codes = {code for code, _name in SPS_ORIGINAL_LANGUAGES}
+        self.assertEqual(codes, {"pt", "en", "es"})
+        self.assertNotIn(
+            "translation",
+            {code for code, _name, _description in SPS_ARTICLE_TYPES},
+        )
+        original = Manuscript.objects.create(title="Original", language="pt")
+        with self.assertRaises(ManuscriptIntakeError):
+            mark_translation_docx(original, "pt", "missing.docx")
+        with self.assertRaises(ManuscriptIntakeError):
+            mark_translation_docx(original, "fr", "missing.docx")
+        self.assertFalse(original.translations.exists())
+
+    def test_translation_cannot_point_at_another_translation(self):
+        original = Manuscript.objects.create(title="Original", language="pt")
+        translation = Manuscript.objects.create(
+            title="English",
+            role=ManuscriptRole.TRANSLATION,
+            source_manuscript=original,
+            language="en",
+            subarticle_id="S1",
+        )
+        with self.assertRaises(ValidationError):
+            Manuscript.objects.create(
+                title="Nested",
+                role=ManuscriptRole.TRANSLATION,
+                source_manuscript=translation,
+                language="es",
+                subarticle_id="S1",
+            )
+        with self.assertRaises(ValidationError):
+            Manuscript.objects.create(
+                title="Linked original",
+                source_manuscript=original,
+            )
+        with self.assertRaises(IntegrityError):
+            with transaction.atomic():
+                Manuscript.objects.create(
+                    title="Second English",
+                    role=ManuscriptRole.TRANSLATION,
+                    source_manuscript=original,
+                    language="en",
+                    subarticle_id="S2",
+                )

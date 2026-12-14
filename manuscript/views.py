@@ -52,7 +52,7 @@ from manuscript.services.figures import (
 )
 from manuscript.services.intake import (
     ManuscriptIntakeError,
-    ingest_docx_into_manuscript,
+    mark_docx_into_manuscript,
 )
 from manuscript.services.marking import (
     MarkingError,
@@ -157,7 +157,7 @@ def bulk_upload(request):
                 status=ManuscriptStatus.DRAFT,
             )
             try:
-                manuscript, extracted, created = ingest_docx_into_manuscript(
+                manuscript, extracted, created = mark_docx_into_manuscript(
                     manuscript,
                     upload,
                     user=request.user,

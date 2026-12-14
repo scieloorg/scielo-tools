@@ -31,7 +31,7 @@ from manuscript.models import (
 )
 from manuscript.services.intake import (
     ManuscriptIntakeError,
-    ingest_docx_into_manuscript,
+    mark_docx_into_manuscript,
 )
 from manuscript.services.marking_jobs import marking_status_payload
 from manuscript.services.workflow import current_step_url_name
@@ -55,7 +55,7 @@ class ManuscriptCreateView(CreateView):
         created = True
         if docx:
             try:
-                manuscript, extracted, created = ingest_docx_into_manuscript(
+                manuscript, extracted, created = mark_docx_into_manuscript(
                     manuscript, docx, user=self.request.user
                 )
             except ManuscriptIntakeError as exc:

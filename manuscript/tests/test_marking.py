@@ -5,8 +5,14 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase
 from wagtail.documents.models import Document
 
+from body.data_utils import get_body_xml
 from front.tests.test_docx import make_docx_bytes
-from manuscript.models import Manuscript
+from manuscript.models import (
+    IncorporationStatus,
+    Manuscript,
+    ManuscriptReference,
+    ManuscriptRole,
+)
 from manuscript.services.marking import (
     MarkingError,
     align_publication_history,
@@ -335,3 +341,69 @@ class MarkingSnapshotTests(TestCase):
         ref = self.manuscript.references.first()
         self.assertEqual(ref.mixed_citation, "Author B. Updated reference.")
         self.assertIn("Updated Journal", ref.marked_xml)
+
+
+class TranslationMarkingTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(username="editor", password="secret")
+        self.original = Manuscript.objects.create(
+            title="Original",
+            creator=self.user,
+            language="pt",
+            assembled_xml="<article><front/><body/><back/></article>",
+        )
+        self.translation = Manuscript.objects.create(
+            title="English",
+            creator=self.user,
+            role=ManuscriptRole.TRANSLATION,
+            source_manuscript=self.original,
+            language="en",
+            incorporation_status=IncorporationStatus.DRAFT,
+            subarticle_id="S1",
+            body_marked_xml=get_body_xml(
+                {
+                    "sections": [
+                        {
+                            "title": "Intro",
+                            "content": [{"type": "p", "text": "The body."}],
+                            "sections": [],
+                        }
+                    ]
+                }
+            ),
+        )
+        ManuscriptReference.objects.create(
+            manuscript=self.translation,
+            mixed_citation="Author A. Article.",
+            marked={"reftype": "journal", "source": "Journal", "date": "2024"},
+            marked_xml=(
+                '<element-citation publication-type="journal">'
+                "<source>Journal</source><year>2024</year>"
+                "</element-citation>"
+            ),
+            sort_order=0,
+        )
+
+    def test_save_front_marks_translation_and_does_not_incorporate(self):
+
+        save_front_marked(
+            self.translation,
+            {
+                "titles": [
+                    {"kind": "main", "text": "English title", "language": "en"}
+                ],
+                "keywords": [{"language": "en", "keywords": ["science"]}],
+            },
+            user=self.user,
+        )
+        self.translation.refresh_from_db()
+        self.original.refresh_from_db()
+        self.assertIn("English title", self.translation.front_marked_xml)
+        self.assertIn("<article", self.translation.assembled_xml)
+        self.assertNotIn("<sub-article", self.translation.assembled_xml)
+        self.assertEqual(
+            self.translation.incorporation_status, IncorporationStatus.MARKED
+        )
+        self.assertNotIn("<sub-article", self.original.assembled_xml)
+        self.assertIn("mixed-citation", self.translation.assembled_xml)
+        self.assertIn('publication-type="journal"', self.translation.assembled_xml)

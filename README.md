@@ -204,6 +204,125 @@ ruff check --select S .
 
 ---
 
+## Marcação de artigo pela linha de comando
+
+A stack local tem de estar no ar (`make up`). A marcação corre no serviço `celeryworker`. Os caminhos dos DOCX são os de dentro do contentor, iguais aos do repositório porque o código está montado em `/app`. Um ficheiro escrito em `/tmp` dentro do contentor desaparece com `--rm`. Para ficar no disco, use `/app/tmp/...` (no host: `tmp/...`).
+
+Idiomas aceites: `pt`, `en`, `es`. O idioma da tradução tem de ser diferente do idioma do original.
+
+Os exemplos usam o pacote `fixtures/ean-2025-0195`. Troque os caminhos e o pk pelo artigo que for marcar. O Makefile não tem pacote por omissão: `LANGUAGE`, `DOCX` e, quando couber, `PK`, `TRANSLATION_LANGUAGE` e `TRANSLATION_DOCX` são obrigatórios.
+
+### mark_original
+
+Marca um DOCX no idioma original. Não cria tradução nem `<sub-article>`. Imprime o pk do manuscrito. Com `--output`, espera a marcação (até 30 minutos) e grava o `assembled_xml`.
+
+1. Sem gravar ficheiro
+
+```bash
+docker compose -f local.yml run --rm django python manage.py mark_original \
+  --language pt --docx fixtures/ean-2025-0195/ean-2025-0195-pt.docx
+```
+
+```bash
+make mark_original LANGUAGE=pt DOCX=fixtures/ean-2025-0195/ean-2025-0195-pt.docx
+```
+
+2. Gravando o XML
+
+```bash
+docker compose -f local.yml run --rm django python manage.py mark_original \
+  --language pt --docx fixtures/ean-2025-0195/ean-2025-0195-pt.docx \
+  --output /app/tmp/ean-2025-0195/original.xml
+```
+
+```bash
+make mark_original LANGUAGE=pt DOCX=fixtures/ean-2025-0195/ean-2025-0195-pt.docx \
+  OUTPUT=/app/tmp/ean-2025-0195/original.xml
+```
+
+### mark_translation
+
+Marca o DOCX de tradução de um original já gravado. O argumento posicional é o pk desse original. Imprime o pk da tradução. Não grava ficheiro. Sem `--incorporate`, o XML do original fica sem `<sub-article>`.
+
+1. Sem incorporar
+
+```bash
+docker compose -f local.yml run --rm django python manage.py mark_translation 444 \
+  --language en --docx fixtures/ean-2025-0195/ean-2025-0195-en.docx
+```
+
+```bash
+make mark_translation PK=444 TRANSLATION_LANGUAGE=en \
+  TRANSLATION_DOCX=fixtures/ean-2025-0195/ean-2025-0195-en.docx
+```
+
+2. Incorporando no XML do original
+
+O `<sub-article>` entra quando a marcação da tradução termina.
+
+```bash
+docker compose -f local.yml run --rm django python manage.py mark_translation 444 \
+  --language en --docx fixtures/ean-2025-0195/ean-2025-0195-en.docx \
+  --incorporate
+```
+
+```bash
+make mark_translation PK=444 TRANSLATION_LANGUAGE=en \
+  TRANSLATION_DOCX=fixtures/ean-2025-0195/ean-2025-0195-en.docx INCORPORATE=1
+```
+
+### mark_article
+
+Marca o DOCX do idioma original e o DOCX da tradução na mesma chamada. Imprime os dois pks (original e tradução). `--output` só é aceite junto com `--incorporate`. Sem essa flag o comando recusa e não grava ficheiro.
+
+1. Sem incorporar
+
+```bash
+docker compose -f local.yml run --rm django python manage.py mark_article \
+  --language pt --docx fixtures/ean-2025-0195/ean-2025-0195-pt.docx \
+  --translation-language en --translation-docx fixtures/ean-2025-0195/ean-2025-0195-en.docx
+```
+
+```bash
+make mark_article LANGUAGE=pt DOCX=fixtures/ean-2025-0195/ean-2025-0195-pt.docx \
+  TRANSLATION_LANGUAGE=en TRANSLATION_DOCX=fixtures/ean-2025-0195/ean-2025-0195-en.docx
+```
+
+2. Incorporando, sem gravar ficheiro
+
+```bash
+docker compose -f local.yml run --rm django python manage.py mark_article \
+  --language pt --docx fixtures/ean-2025-0195/ean-2025-0195-pt.docx \
+  --translation-language en --translation-docx fixtures/ean-2025-0195/ean-2025-0195-en.docx \
+  --incorporate
+```
+
+```bash
+make mark_article LANGUAGE=pt DOCX=fixtures/ean-2025-0195/ean-2025-0195-pt.docx \
+  TRANSLATION_LANGUAGE=en TRANSLATION_DOCX=fixtures/ean-2025-0195/ean-2025-0195-en.docx \
+  INCORPORATE=1
+```
+
+3. Incorporando e gravando o XML do original com `<sub-article>`
+
+```bash
+docker compose -f local.yml run --rm django python manage.py mark_article \
+  --language pt --docx fixtures/ean-2025-0195/ean-2025-0195-pt.docx \
+  --translation-language en --translation-docx fixtures/ean-2025-0195/ean-2025-0195-en.docx \
+  --incorporate \
+  --output /app/tmp/ean-2025-0195/original-with-sub-article.xml
+```
+
+```bash
+make mark_article LANGUAGE=pt DOCX=fixtures/ean-2025-0195/ean-2025-0195-pt.docx \
+  TRANSLATION_LANGUAGE=en TRANSLATION_DOCX=fixtures/ean-2025-0195/ean-2025-0195-en.docx \
+  INCORPORATE=1 OUTPUT=/app/tmp/ean-2025-0195/original-with-sub-article.xml
+```
+
+A última linha da opção 3, quando o ficheiro é gravado, é `has_sub_article True`.
+
+---
+
 ## Estrutura do projeto
 
 | App / diretório | Descrição |

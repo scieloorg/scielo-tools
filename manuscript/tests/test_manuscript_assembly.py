@@ -8,18 +8,26 @@ from django.contrib.auth import get_user_model
 from django.core.files.base import ContentFile
 from django.test import TestCase, override_settings
 from docx import Document as DocxDocument
+from lxml import etree
 from PIL import Image
 from wagtail.documents.models import Document
 
 from body.data_utils import get_body_xml
 from front.data_utils import get_front_xml
-from manuscript.models import Manuscript, ManuscriptReference
+from manuscript.models import (
+    IncorporationStatus,
+    Manuscript,
+    ManuscriptReference,
+    ManuscriptRole,
+    ManuscriptStatus,
+)
 from manuscript.services.assembly import (
     AssemblyError,
     assemble_manuscript_xml,
     build_sps_zip,
     generate_manuscript_pdf_document,
     generate_packtools_pdf,
+    incorporate_translation,
     refresh_assembled_xml,
 )
 from manuscript.services.figures import save_manuscript_image_assets
@@ -28,7 +36,7 @@ from manuscript.services.marking import (
     save_front_marked,
     save_references_from_payload,
 )
-from manuscript.tests.helpers import attach_manuscript_figure
+from manuscript.tests.helpers import attach_manuscript_figure, sample_article_xml
 
 User = get_user_model()
 
@@ -858,3 +866,243 @@ class ManuscriptAssemblyTests(TestCase):
         ):
             pdf_bytes = generate_packtools_pdf(xml, "minimal.xml", [])
         self.assertEqual(pdf_bytes, b"%PDF-minimal")
+
+
+class TranslationAssemblyRefreshTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(username="editor", password="secret")
+        self.original = Manuscript.objects.create(
+            title="Original",
+            creator=self.user,
+            language="pt",
+            status=ManuscriptStatus.VALIDATED,
+            front_marked_xml=get_front_xml(FRONT_MARKED),
+            body_marked_xml=get_body_xml(
+                {
+                    "sections": [
+                        {
+                            "title": "Intro",
+                            "content": [{"type": "p", "text": "Paragraph."}],
+                            "sections": [],
+                        }
+                    ]
+                }
+            ),
+            assembled_xml=sample_article_xml(language="pt", title="Titulo"),
+        )
+        ManuscriptReference.objects.create(
+            manuscript=self.original,
+            mixed_citation="Author A. Article.",
+            marked={"reftype": "journal", "source": "Journal", "date": "2024"},
+            marked_xml=(
+                '<element-citation publication-type="journal">'
+                "<source>Journal</source><year>2024</year>"
+                "</element-citation>"
+            ),
+            sort_order=0,
+        )
+        self.translation = Manuscript.objects.create(
+            title="English",
+            creator=self.user,
+            role=ManuscriptRole.TRANSLATION,
+            source_manuscript=self.original,
+            language="en",
+            incorporation_status=IncorporationStatus.DRAFT,
+            subarticle_id="S1",
+            front_marked_xml=get_front_xml(
+                {
+                    "titles": [
+                        {"kind": "main", "text": "English title", "language": "en"}
+                    ],
+                    "keywords": [{"language": "en", "keywords": ["science"]}],
+                }
+            ),
+            body_marked_xml=get_body_xml(
+                {
+                    "sections": [
+                        {
+                            "title": "Intro",
+                            "content": [
+                                {"type": "p", "text": "The translated paragraph."}
+                            ],
+                            "sections": [],
+                        }
+                    ]
+                }
+            ),
+        )
+        ManuscriptReference.objects.create(
+            manuscript=self.translation,
+            mixed_citation="Author A. Article.",
+            marked={"reftype": "journal", "source": "Journal", "date": "2024"},
+            marked_xml=(
+                '<element-citation publication-type="journal">'
+                "<source>Journal</source><year>2024</year>"
+                "</element-citation>"
+            ),
+            sort_order=0,
+        )
+
+    def test_complete_refresh_marks_translation_without_touching_parent(self):
+        before = self.original.assembled_xml
+        xml = refresh_assembled_xml(self.translation)
+        self.translation.refresh_from_db()
+        self.original.refresh_from_db()
+        self.assertIn("<article", xml)
+        self.assertNotIn("<sub-article", xml)
+        self.assertEqual(
+            self.translation.incorporation_status, IncorporationStatus.MARKED
+        )
+        self.assertEqual(self.original.assembled_xml, before)
+        self.assertNotIn("<sub-article", self.original.assembled_xml)
+
+    def test_withdrawn_refresh_stays_withdrawn(self):
+        self.translation.incorporation_status = IncorporationStatus.WITHDRAWN
+        self.translation.save(update_fields=["incorporation_status", "updated"])
+        refresh_assembled_xml(self.translation)
+        self.translation.refresh_from_db()
+        self.original.refresh_from_db()
+        self.assertEqual(
+            self.translation.incorporation_status, IncorporationStatus.WITHDRAWN
+        )
+        self.assertNotIn("<sub-article", self.original.assembled_xml)
+
+    def test_partial_refresh_does_not_replace_incorporated_node(self):
+        self.translation.incorporation_status = IncorporationStatus.INCORPORATED
+        self.translation.id_suffix = "00"
+        self.translation.assembled_xml = sample_article_xml(
+            language="en", title="Old English", doi="10.1590/en"
+        )
+        self.translation.save(
+            update_fields=[
+                "incorporation_status",
+                "id_suffix",
+                "assembled_xml",
+                "updated",
+            ]
+        )
+        with patch(
+            "xml_manager.services.utils.validate_zip",
+            return_value=([], []),
+        ):
+            incorporate_translation(self.translation, user=self.user)
+        self.original.refresh_from_db()
+        before = self.original.assembled_xml
+        self.translation.body_marked_xml = ""
+        self.translation.save(update_fields=["body_marked_xml", "updated"])
+        refresh_assembled_xml(self.translation, allow_partial=True)
+        self.original.refresh_from_db()
+        self.translation.refresh_from_db()
+        self.assertEqual(self.original.assembled_xml, before)
+        self.assertIn("Old English", self.translation.assembled_xml)
+        self.assertEqual(
+            self.translation.incorporation_status, IncorporationStatus.INCORPORATED
+        )
+
+    def test_complete_refresh_replaces_incorporated_subarticle(self):
+        self.translation.incorporation_status = IncorporationStatus.INCORPORATED
+        self.translation.id_suffix = "00"
+        self.translation.assembled_xml = sample_article_xml(
+            language="en", title="Old English", doi="10.1590/en"
+        )
+        self.translation.save(
+            update_fields=[
+                "incorporation_status",
+                "id_suffix",
+                "assembled_xml",
+                "updated",
+            ]
+        )
+        with patch(
+            "xml_manager.services.utils.validate_zip",
+            return_value=([], []),
+        ):
+            incorporate_translation(self.translation, user=self.user)
+            refresh_assembled_xml(self.translation)
+        self.original.refresh_from_db()
+        self.translation.refresh_from_db()
+        self.assertEqual(
+            self.translation.incorporation_status, IncorporationStatus.INCORPORATED
+        )
+        self.assertEqual(self.original.status, ManuscriptStatus.VALIDATED)
+        self.assertIn("English title", self.original.assembled_xml)
+        self.assertNotIn("Old English", self.original.assembled_xml)
+        root = etree.fromstring(self.original.assembled_xml.encode("utf-8"))
+        self.assertEqual(len(root.findall("sub-article")), 1)
+
+    def test_save_front_keeps_incorporated_subarticle(self):
+        self.translation.incorporation_status = IncorporationStatus.INCORPORATED
+        self.translation.id_suffix = "00"
+        self.translation.assembled_xml = sample_article_xml(
+            language="en", title="English title", doi="10.1590/en"
+        )
+        self.translation.save(
+            update_fields=[
+                "incorporation_status",
+                "id_suffix",
+                "assembled_xml",
+                "updated",
+            ]
+        )
+        with patch(
+            "xml_manager.services.utils.validate_zip",
+            return_value=([], []),
+        ):
+            incorporate_translation(self.translation, user=self.user)
+        save_front_marked(
+            self.original,
+            {
+                "titles": [
+                    {"kind": "main", "text": "Updated parent title", "language": "pt"}
+                ]
+            },
+            user=self.user,
+        )
+        self.original.refresh_from_db()
+        self.assertIn("Updated parent title", self.original.assembled_xml)
+        self.assertIn('id="S1"', self.original.assembled_xml)
+        self.assertIn("English title", self.original.assembled_xml)
+
+    def test_original_zip_includes_translation_figure(self):
+        self.translation.incorporation_status = IncorporationStatus.MARKED
+        self.translation.assembled_xml = sample_article_xml(
+            language="en",
+            title="English title",
+            doi="10.1590/en",
+            href="chart.jpg",
+        )
+        self.translation.save(
+            update_fields=["incorporation_status", "assembled_xml", "updated"]
+        )
+        figure = attach_manuscript_figure(
+            self.translation,
+            number=1,
+            href="chart.jpg",
+            original_name="chart.jpg",
+        )
+        with figure.image.file.open("rb") as fh:
+            payload = fh.read()
+        with patch(
+            "xml_manager.services.utils.validate_zip",
+            return_value=([], []),
+        ):
+            incorporate_translation(self.translation, user=self.user)
+        self.translation.refresh_from_db()
+        self.assertIn('xlink:href="chart.jpg"', self.translation.assembled_xml)
+        self.assertNotIn("chart-en.jpg", self.translation.assembled_xml)
+        self.original.refresh_from_db()
+        document = self.original.sps_package or build_sps_zip(
+            self.original, allow_fallback_stem=True
+        )
+        with document.file.open("rb") as fh:
+            with zipfile.ZipFile(fh) as archive:
+                names = set(archive.namelist())
+                self.assertIn("chart-en.jpg", names)
+                self.assertEqual(archive.read("chart-en.jpg"), payload)
+                packed = [
+                    archive.read(name).decode("utf-8")
+                    for name in names
+                    if name.endswith(".xml")
+                ][0]
+                self.assertIn("chart-en.jpg", packed)
+                self.assertIn("<sub-article", packed)

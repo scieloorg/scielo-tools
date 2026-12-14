@@ -1,4 +1,5 @@
 import os
+import zipfile
 from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
@@ -6,8 +7,16 @@ from django.test import TestCase
 
 from body.data_utils import get_body_xml
 from front.data_utils import get_front_xml
-from manuscript.models import Manuscript, ManuscriptReference, ManuscriptStatus
+from manuscript.models import (
+    IncorporationStatus,
+    Manuscript,
+    ManuscriptReference,
+    ManuscriptRole,
+    ManuscriptStatus,
+)
+from manuscript.services.assembly import incorporate_translation
 from manuscript.services.validation import run_manuscript_validation
+from manuscript.tests.helpers import sample_article_xml
 from xml_manager.models import SPSPackageValidation, SPSPackageValidationStatus
 
 User = get_user_model()
@@ -115,3 +124,43 @@ class RunManuscriptValidationTests(TestCase):
         second.refresh_from_db()
         self.assertEqual(first.validation_document_id, second.validation_document_id)
         self.assertTrue(os.path.exists(second.validation_document.file.path))
+
+    def test_validation_receives_composed_xml(self):
+        self.manuscript.status = ManuscriptStatus.VALIDATED
+        self.manuscript.assembled_xml = sample_article_xml(
+            language="en", title="Parent"
+        )
+        self.manuscript.language = "pt"
+        self.manuscript.save(
+            update_fields=["status", "assembled_xml", "language", "updated"]
+        )
+        translation = Manuscript.objects.create(
+            title="English",
+            creator=self.user,
+            role=ManuscriptRole.TRANSLATION,
+            source_manuscript=self.manuscript,
+            language="en",
+            incorporation_status=IncorporationStatus.MARKED,
+            subarticle_id="S1",
+            assembled_xml=sample_article_xml(
+                language="en", title="English title", doi="10.1590/en"
+            ),
+        )
+        with patch(
+            "xml_manager.services.utils.validate_zip",
+            return_value=([], []),
+        ) as mocked:
+            incorporate_translation(translation, user=self.user)
+        self.manuscript.refresh_from_db()
+        self.assertEqual(self.manuscript.validation_id, self.manuscript.validation.pk)
+        self.assertEqual(self.manuscript.status, ManuscriptStatus.VALIDATED)
+        self.assertTrue(mocked.called)
+        zip_path = mocked.call_args.args[0]
+        with zipfile.ZipFile(zip_path) as archive:
+            packed = [
+                archive.read(name).decode("utf-8")
+                for name in archive.namelist()
+                if name.endswith(".xml")
+            ][0]
+        self.assertIn("<sub-article", packed)
+        self.assertIn('article-type="translation"', packed)
