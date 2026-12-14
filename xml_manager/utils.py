@@ -5,6 +5,7 @@ from packtools.sps.models.article_license import ArticleLicense
 from packtools.sps.models.front_articlemeta_issue import ArticleMetaIssue
 from packtools.sps.pid_provider.models.journal_meta import JournalID, Publisher, Title
 from packtools.sps.pid_provider.xml_sps_lib import XMLWithPre
+from packtools.sps.validation.xml_node import with_file_lines
 from packtools.sps.validation.xml_validator import get_validation_results
 from packtools.sps.validation.xml_validator_rules import get_default_rules
 
@@ -21,6 +22,8 @@ FIELDNAMES = [
     "response",
     "expected_value",
     "got_value",
+    "line",
+    "message",
     "advice",
 ]
 
@@ -73,7 +76,15 @@ def _extract_journal_data(xmltree):
 
 
 def is_unresolved_doi_check(result):
-    return result.get("title") == "registered DOI" and str(
+    """Registro do DOI que não pôde ser consultado (não é erro do pacote).
+
+    packtools >= 4.19.0 informa com WARNING (o DOI registrado para outro
+    documento é ERROR). Relatórios gravados com versões anteriores trazem
+    o texto "Unable to check if " em advice.
+    """
+    if result.get("title") != "registered DOI":
+        return False
+    return str(result.get("response") or "").upper() == "WARNING" or str(
         result.get("advice") or ""
     ).startswith("Unable to check if ")
 
@@ -82,7 +93,8 @@ def validate_zip(zip_path: str) -> tuple[list, list]:
     rows = []
     exceptions = []
     for xml_with_pre in XMLWithPre.create(path=zip_path):
-        xmltree = xml_with_pre.xmltree
+        # linhas contadas desde o início do arquivo (inclui <?xml?> e <!DOCTYPE>)
+        xmltree = with_file_lines(xml_with_pre)
         rules = get_default_rules()
         rules["journal_data"] = _extract_journal_data(xmltree)
         inline_rules = dict(rules.get("inline_formula_rules") or {})
@@ -95,9 +107,6 @@ def validate_zip(zip_path: str) -> tuple[list, list]:
         app_rules = dict(rules.get("app_group_rules") or {})
         app_rules["app_existence_error_level"] = None
         rules["app_group_rules"] = app_rules
-        article_doi_rules = rules.get("article_doi_rules") or {}
-        if article_doi_rules.get("skip_doi_check") and not rules.get("doi_api_get"):
-            rules["doi_api_get"] = lambda doi_data: {"valid": True}
         for result in get_validation_results(xmltree, rules):
             if not result:
                 continue
@@ -107,18 +116,7 @@ def validate_zip(zip_path: str) -> tuple[list, list]:
             response = result.get("response")
             if response is None or str(response).upper() in ("", "OK", "NONE"):
                 continue
-            data = result.get("data") if isinstance(result.get("data"), dict) else {}
-            has_aff_xref = (
-                result.get("title") == "affiliation"
-                and result.get("sub_item") == "xref"
-                and any(
-                    isinstance(xref, dict)
-                    and xref.get("ref_type") == "aff"
-                    and xref.get("rid")
-                    for xref in (data.get("contrib_xref") or [])
-                )
-            )
-            if has_aff_xref or is_unresolved_doi_check(result):
+            if is_unresolved_doi_check(result):
                 continue
             group = result.get("group", "")
             item = result.get("item") or ""
@@ -138,6 +136,8 @@ def validate_zip(zip_path: str) -> tuple[list, list]:
                     "response": result.get("response"),
                     "expected_value": result.get("expected_value"),
                     "got_value": result.get("got_value"),
+                    "line": result.get("line"),
+                    "message": result.get("message"),
                     "advice": result.get("advice"),
                 }
             )
