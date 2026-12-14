@@ -356,6 +356,17 @@ BODY_CHUNK_CHARS = env.int("BODY_CHUNK_CHARS", default=8000)
 LIBREOFFICE_BINARY = env("LIBREOFFICE_BINARY", default="")
 PACKTOOLS_PDF_LAYOUT = env("PACKTOOLS_PDF_LAYOUT", default="")
 
+JATS_DTD_VERSION = env("JATS_DTD_VERSION", default="1.3")
+JATS_DOCTYPE_PUBLIC = env(
+    "JATS_DOCTYPE_PUBLIC",
+    default=("-//NLM//DTD JATS (Z39.96) Journal Publishing DTD v1.3 20210610//EN"),
+)
+JATS_DOCTYPE_SYSTEM = env(
+    "JATS_DOCTYPE_SYSTEM",
+    default="JATS-journalpublishing1-3.dtd",
+)
+SPS_SPECIFIC_USE = env("SPS_SPECIFIC_USE", default="sps-1.10")
+
 CORE_API_BASE_URL = env("CORE_API_BASE_URL", default="https://core.scielo.org")
 CORE_API_TIMEOUT = env.int("CORE_API_TIMEOUT", default=10)
 FETCH_DATA_TIMEOUT = env.int("FETCH_DATA_TIMEOUT", default=10)

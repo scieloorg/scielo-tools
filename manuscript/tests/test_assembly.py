@@ -1,8 +1,9 @@
-from django.test import TestCase
+from django.test import SimpleTestCase, TestCase, override_settings
 from lxml import etree
 
 from body.data_utils import get_body_xml
 from front.data_utils import get_front_xml
+from manuscript.services.assembly import package_xml_with_sps_names
 from reference.data_utils import build_ref_list
 from xml_manager.assembly import generate_xml_sps
 
@@ -217,3 +218,43 @@ class GenerateXmlSpsTests(TestCase):
         assert root.find(".//corresp") is None
         assert root.find('.//xref[@ref-type="corresp"]') is None
         assert root.find(".//author-notes") is None
+
+
+JATS_1_1_XML = (
+    "<?xml version='1.0' encoding='UTF-8'?>\n"
+    '<!DOCTYPE article PUBLIC "-//NLM//DTD JATS (Z39.96) Journal '
+    'Publishing DTD v1.1 20151215//EN" '
+    '"https://jats.nlm.nih.gov/publishing/1.1/JATS-journalpublishing1.dtd">\n'
+    '<article dtd-version="1.1"><front/><body/><back/></article>'
+)
+
+
+class PackageXmlSettingsTests(SimpleTestCase):
+    def test_package_rewrites_old_jats_to_defaults(self):
+        _stem, packed, _renames = package_xml_with_sps_names(
+            JATS_1_1_XML,
+            fallback_stem="scie",
+        )
+        self.assertIn('dtd-version="1.3"', packed)
+        self.assertIn("JATS-journalpublishing1-3.dtd", packed)
+        self.assertNotIn('dtd-version="1.1"', packed)
+        self.assertNotIn("jats.nlm.nih.gov", packed)
+
+    @override_settings(
+        JATS_DTD_VERSION="1.4",
+        JATS_DOCTYPE_PUBLIC="-//EXAMPLE//DTD Test v1.4//EN",
+        JATS_DOCTYPE_SYSTEM="JATS-journalpublishing1-4.dtd",
+    )
+    def test_package_rewrites_dtd_version_and_doctype_from_settings(self):
+        _stem, packed, _renames = package_xml_with_sps_names(
+            JATS_1_1_XML,
+            fallback_stem="scie",
+        )
+        self.assertIn('dtd-version="1.4"', packed)
+        self.assertIn(
+            '<!DOCTYPE article PUBLIC "-//EXAMPLE//DTD Test v1.4//EN" '
+            '"JATS-journalpublishing1-4.dtd">',
+            packed,
+        )
+        self.assertNotIn("JATS-journalpublishing1-3.dtd", packed)
+        self.assertNotIn("jats.nlm.nih.gov", packed)

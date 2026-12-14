@@ -46,6 +46,13 @@ FRONT_MODEL=qwen3.5:latest
 # PACKTOOLS_PDF_LAYOUT=
 # Empty PACKTOOLS_PDF_LAYOUT generates SCL styles required by packtools.
 
+# XML SPS (JATS)
+# ------------------------------------------------------------------------------
+# JATS_DTD_VERSION=1.3
+# JATS_DOCTYPE_PUBLIC=-//NLM//DTD JATS (Z39.96) Journal Publishing DTD v1.3 20210610//EN
+# JATS_DOCTYPE_SYSTEM=JATS-journalpublishing1-3.dtd
+# SPS_SPECIFIC_USE=sps-1.10
+
 # Body (Llama via HTTP — Ollama no host)
 # ------------------------------------------------------------------------------
 BODY_ENABLED=true
