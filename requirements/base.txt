@@ -7,7 +7,7 @@ hiredis==3.4.0  # https://github.com/redis/hiredis-py
 # ------------------------------------------------------------------------------
 django==6.0.6
 django-environ==0.13.0
-djangorestframework==3.18.1
+djangorestframework==3.18.3
 djangorestframework-simplejwt==5.5.1
 django-celery-beat==2.9.0  # https://github.com/celery/django-celery-beat
 django_celery_results==2.6.0
