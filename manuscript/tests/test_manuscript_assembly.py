@@ -400,7 +400,7 @@ class ManuscriptAssemblyTests(TestCase):
         self.manuscript.save(update_fields=["body_marked_xml", "assembled_xml"])
         with patch(
             "manuscript.services.assembly.generate_packtools_pdf",
-            return_value=b"%PDF-fake",
+            return_value=[("pt", b"%PDF-fake")],
         ) as mock_pdf:
             document = build_sps_zip(self.manuscript, include_pdf=True)
         mock_pdf.assert_called_once()
@@ -411,6 +411,41 @@ class ManuscriptAssemblyTests(TestCase):
                 self.assertIn(f"{SPS_STEM}.pdf", names)
                 self.assertEqual(archive.read(f"{SPS_STEM}.pdf"), b"%PDF-fake")
                 self.assertFalse(any(name.endswith(".docx") for name in names))
+
+    def test_build_sps_zip_includes_translation_pdf(self):
+        with patch(
+            "manuscript.services.assembly.generate_packtools_pdf",
+            return_value=[("pt", b"%PDF-pt"), ("en", b"%PDF-en")],
+        ):
+            document = build_sps_zip(self.manuscript, include_pdf=True)
+        with document.file.open("rb") as fh:
+            with zipfile.ZipFile(fh) as archive:
+                names = set(archive.namelist())
+                self.assertIn(f"{SPS_STEM}.pdf", names)
+                self.assertIn(f"{SPS_STEM}-en.pdf", names)
+                self.assertEqual(archive.read(f"{SPS_STEM}.pdf"), b"%PDF-pt")
+                self.assertEqual(archive.read(f"{SPS_STEM}-en.pdf"), b"%PDF-en")
+
+    def test_build_sps_zip_writes_a_pdf_for_each_of_three_languages(self):
+        with patch(
+            "manuscript.services.assembly.generate_packtools_pdf",
+            return_value=[
+                ("pt", b"%PDF-pt"),
+                ("en", b"%PDF-en"),
+                ("es", b"%PDF-es"),
+            ],
+        ):
+            document = build_sps_zip(self.manuscript, include_pdf=True)
+        with document.file.open("rb") as fh:
+            with zipfile.ZipFile(fh) as archive:
+                names = set(archive.namelist())
+                self.assertIn(f"{SPS_STEM}.pdf", names)
+                self.assertIn(f"{SPS_STEM}-en.pdf", names)
+                self.assertIn(f"{SPS_STEM}-es.pdf", names)
+                self.assertNotIn(f"{SPS_STEM}-pt.pdf", names)
+                self.assertEqual(archive.read(f"{SPS_STEM}.pdf"), b"%PDF-pt")
+                self.assertEqual(archive.read(f"{SPS_STEM}-en.pdf"), b"%PDF-en")
+                self.assertEqual(archive.read(f"{SPS_STEM}-es.pdf"), b"%PDF-es")
 
     def test_build_sps_zip_includes_pdf_saved_on_another_instance(self):
         figure = attach_manuscript_figure(
@@ -459,7 +494,7 @@ class ManuscriptAssemblyTests(TestCase):
         self.manuscript.save(update_fields=["assembled_xml"])
         with patch(
             "manuscript.services.assembly.generate_packtools_pdf",
-            return_value=b"%PDF-tiff",
+            return_value=[("pt", b"%PDF-tiff")],
         ):
             document = build_sps_zip(self.manuscript, include_pdf=True)
         image_name = f"{SPS_STEM}-gf01.tif"
@@ -499,7 +534,7 @@ class ManuscriptAssemblyTests(TestCase):
         self.manuscript.save(update_fields=["body_marked_xml", "assembled_xml"])
         with patch(
             "manuscript.services.assembly.generate_packtools_pdf",
-            return_value=b"%PDF-package",
+            return_value=[("pt", b"%PDF-package")],
         ):
             generate_manuscript_pdf_document(self.manuscript)
         self.manuscript.refresh_from_db()
@@ -528,7 +563,7 @@ class ManuscriptAssemblyTests(TestCase):
         self.manuscript.save(update_fields=["body_marked", "assembled_xml"])
         with patch(
             "manuscript.services.assembly.generate_packtools_pdf",
-            return_value=b"%PDF-before",
+            return_value=[("pt", b"%PDF-before")],
         ):
             build_sps_zip(self.manuscript, include_pdf=True)
         buffer = io.BytesIO()
@@ -625,7 +660,7 @@ class ManuscriptAssemblyTests(TestCase):
                 "Assembly-test.xml",
                 list(self.manuscript.figure_files.all()),
             )
-        self.assertEqual(pdf_bytes, b"%PDF-from-mock")
+        self.assertEqual(pdf_bytes[0][1], b"%PDF-from-mock")
         mock_tree.assert_called_once()
         document.save.assert_called_once()
         self.assertTrue(
@@ -633,6 +668,74 @@ class ManuscriptAssemblyTests(TestCase):
         )
         self.assertIn("SCL Journal Title Char", captured["styles"])
         self.assertIn("SCL Figure Caption", captured["styles"])
+
+    def test_generate_packtools_pdf_converts_each_language(self):
+        documents = [MagicMock(), MagicMock()]
+
+        def fake_convert(docx_path, *args, **kwargs):
+            pdf_path = docx_path[:-5] + ".pdf"
+            with open(pdf_path, "wb") as fh:
+                fh.write(os.path.basename(docx_path).encode())
+            return pdf_path
+
+        with (
+            patch("manuscript.services.assembly.packtools_xml_utils.get_xml_tree"),
+            patch(
+                "manuscript.services.assembly.pipeline_docx_by_language",
+                return_value=[("pt", documents[0]), ("en", documents[1])],
+            ),
+            patch(
+                "manuscript.services.assembly.convert_docx_to_pdf",
+                side_effect=fake_convert,
+            ),
+        ):
+            produced = generate_packtools_pdf(
+                "<article xml:lang='pt'><sub-article/></article>",
+                "article.xml",
+                [],
+            )
+        self.assertEqual([item[0] for item in produced], ["pt", "en"])
+        self.assertEqual(produced[0][1], b"article.docx")
+        self.assertEqual(produced[1][1], b"article-en.docx")
+        documents[0].save.assert_called_once()
+        documents[1].save.assert_called_once()
+
+    def test_generate_packtools_pdf_converts_portuguese_english_and_spanish(self):
+        documents = [MagicMock(), MagicMock(), MagicMock()]
+
+        def fake_convert(docx_path, *args, **kwargs):
+            pdf_path = docx_path[:-5] + ".pdf"
+            with open(pdf_path, "wb") as fh:
+                fh.write(os.path.basename(docx_path).encode())
+            return pdf_path
+
+        with (
+            patch("manuscript.services.assembly.packtools_xml_utils.get_xml_tree"),
+            patch(
+                "manuscript.services.assembly.pipeline_docx_by_language",
+                return_value=[
+                    ("pt", documents[0]),
+                    ("en", documents[1]),
+                    ("es", documents[2]),
+                ],
+            ),
+            patch(
+                "manuscript.services.assembly.convert_docx_to_pdf",
+                side_effect=fake_convert,
+            ),
+        ):
+            produced = generate_packtools_pdf(
+                "<article xml:lang='pt'><sub-article/></article>",
+                "article.xml",
+                [],
+            )
+        self.assertEqual([item[0] for item in produced], ["pt", "en", "es"])
+        self.assertEqual(produced[0][1], b"article.docx")
+        self.assertEqual(produced[1][1], b"article-en.docx")
+        self.assertEqual(produced[2][1], b"article-es.docx")
+        documents[0].save.assert_called_once()
+        documents[1].save.assert_called_once()
+        documents[2].save.assert_called_once()
 
     def test_generate_packtools_pdf_embeds_uploaded_figure(self):
         figure = attach_manuscript_figure(
@@ -849,7 +952,7 @@ class ManuscriptAssemblyTests(TestCase):
             side_effect=fake_convert,
         ):
             pdf_bytes = generate_packtools_pdf(xml, "wide-table.xml", [])
-        self.assertEqual(pdf_bytes, b"%PDF-from-mock")
+        self.assertEqual(pdf_bytes[0][1], b"%PDF-from-mock")
 
     def test_generate_packtools_pdf_handles_missing_front_metadata_elements(self):
         xml = "<article><front/><body/><back/></article>"
@@ -865,7 +968,7 @@ class ManuscriptAssemblyTests(TestCase):
             side_effect=fake_convert,
         ):
             pdf_bytes = generate_packtools_pdf(xml, "minimal.xml", [])
-        self.assertEqual(pdf_bytes, b"%PDF-minimal")
+        self.assertEqual(pdf_bytes[0][1], b"%PDF-minimal")
 
 
 class TranslationAssemblyRefreshTests(TestCase):
@@ -1097,12 +1200,276 @@ class TranslationAssemblyRefreshTests(TestCase):
         with document.file.open("rb") as fh:
             with zipfile.ZipFile(fh) as archive:
                 names = set(archive.namelist())
-                self.assertIn("chart-en.jpg", names)
-                self.assertEqual(archive.read("chart-en.jpg"), payload)
+                expected = next(name for name in names if name.endswith("-gf01-en.jpg"))
+                self.assertNotIn("chart-en.jpg", names)
+                self.assertEqual(archive.read(expected), payload)
                 packed = [
                     archive.read(name).decode("utf-8")
                     for name in names
                     if name.endswith(".xml")
                 ][0]
-                self.assertIn("chart-en.jpg", packed)
+                self.assertIn(expected, packed)
+                self.assertNotIn("chart-en.jpg", packed)
                 self.assertIn("<sub-article", packed)
+
+    def test_build_sps_zip_includes_translation_that_was_not_incorporated(self):
+        self.translation.assembled_xml = sample_article_xml(
+            language="en",
+            title="English title",
+            doi="10.1590/en",
+        )
+        self.translation.save(update_fields=["assembled_xml", "updated"])
+        self.assertNotIn("<sub-article", self.original.assembled_xml)
+        document = build_sps_zip(self.original, allow_fallback_stem=True)
+        self.original.refresh_from_db()
+        self.translation.refresh_from_db()
+        self.assertEqual(
+            self.translation.incorporation_status,
+            IncorporationStatus.INCORPORATED,
+        )
+        self.assertIn("<sub-article", self.original.assembled_xml)
+        with document.file.open("rb") as fh:
+            with zipfile.ZipFile(fh) as archive:
+                packed = [
+                    archive.read(name).decode("utf-8")
+                    for name in archive.namelist()
+                    if name.endswith(".xml")
+                ][0]
+        self.assertIn("<sub-article", packed)
+        self.assertIn("English title", packed)
+
+    def test_build_sps_zip_leaves_withdrawn_and_incomplete_translations_out(self):
+        self.translation.incorporation_status = IncorporationStatus.WITHDRAWN
+        self.translation.assembled_xml = sample_article_xml(
+            language="en",
+            title="English title",
+            doi="10.1590/en",
+        )
+        self.translation.save(
+            update_fields=["incorporation_status", "assembled_xml", "updated"]
+        )
+        document = build_sps_zip(self.original, allow_fallback_stem=True)
+        self.translation.refresh_from_db()
+        self.assertEqual(
+            self.translation.incorporation_status,
+            IncorporationStatus.WITHDRAWN,
+        )
+        with document.file.open("rb") as fh:
+            with zipfile.ZipFile(fh) as archive:
+                packed = [
+                    archive.read(name).decode("utf-8")
+                    for name in archive.namelist()
+                    if name.endswith(".xml")
+                ][0]
+        self.assertNotIn("<sub-article", packed)
+        self.translation.incorporation_status = IncorporationStatus.DRAFT
+        self.translation.assembled_xml = "<article/>"
+        self.translation.save(
+            update_fields=["incorporation_status", "assembled_xml", "updated"]
+        )
+        document = build_sps_zip(self.original, allow_fallback_stem=True)
+        self.translation.refresh_from_db()
+        self.assertEqual(
+            self.translation.incorporation_status,
+            IncorporationStatus.DRAFT,
+        )
+        with document.file.open("rb") as fh:
+            with zipfile.ZipFile(fh) as archive:
+                packed = [
+                    archive.read(name).decode("utf-8")
+                    for name in archive.namelist()
+                    if name.endswith(".xml")
+                ][0]
+        self.assertNotIn("<sub-article", packed)
+
+    def _stem(self):
+        return f"manuscript-{self.original.pk}"
+
+    def _zip_contents(self):
+        document = build_sps_zip(self.original, allow_fallback_stem=True)
+        with document.file.open("rb") as fh:
+            with zipfile.ZipFile(fh) as archive:
+                names = set(archive.namelist())
+                files = {name: archive.read(name) for name in names}
+        packed = next(
+            files[name].decode("utf-8") for name in names if name.endswith(".xml")
+        )
+        return names, packed, files
+
+    def test_translation_figures_use_sps_names_per_index_and_extension(self):
+        xml = sample_article_xml(
+            language="en",
+            title="English title",
+            doi="10.1590/en",
+            href="chart.jpeg",
+        )
+        xml = xml.replace(
+            "</body>",
+            '<fig id="f2"><graphic xlink:href="plate.tif"/></fig></body>',
+        )
+        self.translation.assembled_xml = xml
+        self.translation.save(update_fields=["assembled_xml", "updated"])
+        jpeg = attach_manuscript_figure(
+            self.translation,
+            number=1,
+            href="chart.jpeg",
+            original_name="chart.jpeg",
+        )
+        tiff = attach_manuscript_figure(
+            self.translation,
+            number=2,
+            href="plate.tif",
+            original_name="plate.tif",
+        )
+        with jpeg.image.file.open("rb") as fh:
+            jpeg_bytes = fh.read()
+        with tiff.image.file.open("rb") as fh:
+            tiff_bytes = fh.read()
+        names, packed, files = self._zip_contents()
+        jpeg_name = f"{self._stem()}-gf01-en.jpg"
+        tiff_name = f"{self._stem()}-gf02-en.tif"
+        self.assertIn(jpeg_name, names)
+        self.assertIn(tiff_name, names)
+        self.assertNotIn("chart-en.jpeg", names)
+        self.assertNotIn("plate-en.tif", names)
+        self.assertEqual(files[jpeg_name], jpeg_bytes)
+        self.assertEqual(files[tiff_name], tiff_bytes)
+        self.assertIn(f'href="{jpeg_name}"', packed)
+        self.assertIn(f'href="{tiff_name}"', packed)
+
+    def test_each_translation_language_has_its_own_figure_name(self):
+        self.translation.assembled_xml = sample_article_xml(
+            language="en",
+            title="English title",
+            doi="10.1590/en",
+            href="photo.jpg",
+        )
+        self.translation.save(update_fields=["assembled_xml", "updated"])
+        attach_manuscript_figure(
+            self.translation,
+            number=1,
+            href="photo.jpg",
+            original_name="photo.jpg",
+        )
+        spanish = Manuscript.objects.create(
+            title="Espanol",
+            creator=self.user,
+            role=ManuscriptRole.TRANSLATION,
+            source_manuscript=self.original,
+            language="es",
+            incorporation_status=IncorporationStatus.DRAFT,
+            subarticle_id="S2",
+            assembled_xml=sample_article_xml(
+                language="es",
+                title="Titulo es",
+                doi="10.1590/es",
+                href="mapa.jpg",
+                fig_id="f2",
+            ),
+        )
+        attach_manuscript_figure(
+            spanish,
+            number=1,
+            href="mapa.jpg",
+            original_name="mapa.jpg",
+        )
+        original_figure = attach_manuscript_figure(
+            self.original,
+            number=1,
+            href="chart.jpg",
+            original_name="chart.jpg",
+        )
+        with original_figure.image.file.open("rb") as fh:
+            original_bytes = fh.read()
+        names, packed, files = self._zip_contents()
+        original_name = f"{self._stem()}-gf01.jpg"
+        english_name = f"{self._stem()}-gf01-en.jpg"
+        spanish_name = f"{self._stem()}-gf01-es.jpg"
+        self.assertIn(original_name, names)
+        self.assertIn(english_name, names)
+        self.assertIn(spanish_name, names)
+        self.assertNotIn(f"{self._stem()}-gf01-pt.jpg", names)
+        self.assertEqual(files[original_name], original_bytes)
+        self.assertIn(f'href="{original_name}"', packed)
+        self.assertIn(f'href="{english_name}"', packed)
+        self.assertIn(f'href="{spanish_name}"', packed)
+        self.assertNotIn("photo-en.jpg", packed)
+        self.assertNotIn("mapa-es.jpg", packed)
+
+    def test_package_writes_one_pdf_for_portuguese_english_and_spanish(self):
+        self.translation.assembled_xml = sample_article_xml(
+            language="en",
+            title="English title",
+            doi="10.1590/en",
+        )
+        self.translation.save(update_fields=["assembled_xml", "updated"])
+        Manuscript.objects.create(
+            title="Espanol",
+            creator=self.user,
+            role=ManuscriptRole.TRANSLATION,
+            source_manuscript=self.original,
+            language="es",
+            incorporation_status=IncorporationStatus.DRAFT,
+            subarticle_id="S2",
+            assembled_xml=sample_article_xml(
+                language="es",
+                title="Titulo es",
+                doi="10.1590/es",
+            ),
+        )
+        with patch(
+            "manuscript.services.assembly.generate_packtools_pdf",
+            return_value=[
+                ("pt", b"%PDF-pt"),
+                ("en", b"%PDF-en"),
+                ("es", b"%PDF-es"),
+            ],
+        ):
+            document = build_sps_zip(
+                self.original,
+                include_pdf=True,
+                allow_fallback_stem=True,
+            )
+        stem = self._stem()
+        with document.file.open("rb") as fh:
+            with zipfile.ZipFile(fh) as archive:
+                names = set(archive.namelist())
+                packed = next(
+                    archive.read(name).decode("utf-8")
+                    for name in names
+                    if name.endswith(".xml")
+                )
+                english_pdf = archive.read(f"{stem}-en.pdf")
+                spanish_pdf = archive.read(f"{stem}-es.pdf")
+                original_pdf = archive.read(f"{stem}.pdf")
+        self.assertIn(f"{stem}.pdf", names)
+        self.assertIn(f"{stem}-en.pdf", names)
+        self.assertIn(f"{stem}-es.pdf", names)
+        self.assertNotIn(f"{stem}-pt.pdf", names)
+        self.assertEqual(original_pdf, b"%PDF-pt")
+        self.assertEqual(english_pdf, b"%PDF-en")
+        self.assertEqual(spanish_pdf, b"%PDF-es")
+        self.assertIn('xml:lang="en"', packed)
+        self.assertIn('xml:lang="es"', packed)
+        self.assertEqual(packed.count("<sub-article"), 2)
+
+    def test_withdrawn_translation_figure_stays_out_of_the_package(self):
+        self.translation.incorporation_status = IncorporationStatus.WITHDRAWN
+        self.translation.assembled_xml = sample_article_xml(
+            language="en",
+            title="English title",
+            doi="10.1590/en",
+            href="chart.jpg",
+        )
+        self.translation.save(
+            update_fields=["incorporation_status", "assembled_xml", "updated"]
+        )
+        attach_manuscript_figure(
+            self.translation,
+            number=1,
+            href="chart.jpg",
+            original_name="chart.jpg",
+        )
+        names, packed, _files = self._zip_contents()
+        self.assertFalse(any(name.endswith("-en.jpg") for name in names))
+        self.assertNotIn("-gf01-en.jpg", packed)

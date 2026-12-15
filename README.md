@@ -267,7 +267,7 @@ O JSON da tradução tem `id`, `language`, `incorporation_status`, `subarticle_i
 curl -s -H "Authorization: Bearer $TOKEN" \
   -F "language=en" \
   -F "file=@fixtures/ean-2025-0195/ean-2025-0195-en.docx" \
-  http://localhost:8000/api/v1/manuscripts/444/translations/
+  http://localhost:8000/api/v1/manuscripts/{PK}/translations/
 ```
 
 ---
@@ -315,12 +315,12 @@ Marca o DOCX de tradução de um original já gravado. O argumento posicional é
 1. Sem incorporar
 
 ```bash
-docker compose -f local.yml run --rm django python manage.py mark_translation 444 \
+docker compose -f local.yml run --rm django python manage.py mark_translation {PK} \
   --language en --docx fixtures/ean-2025-0195/ean-2025-0195-en.docx
 ```
 
 ```bash
-make mark_translation PK=444 TRANSLATION_LANGUAGE=en \
+make mark_translation PK={PK} TRANSLATION_LANGUAGE=en \
   TRANSLATION_DOCX=fixtures/ean-2025-0195/ean-2025-0195-en.docx
 ```
 
@@ -329,13 +329,13 @@ make mark_translation PK=444 TRANSLATION_LANGUAGE=en \
 O `<sub-article>` entra quando a marcação da tradução termina.
 
 ```bash
-docker compose -f local.yml run --rm django python manage.py mark_translation 444 \
+docker compose -f local.yml run --rm django python manage.py mark_translation {PK} \
   --language en --docx fixtures/ean-2025-0195/ean-2025-0195-en.docx \
   --incorporate
 ```
 
 ```bash
-make mark_translation PK=444 TRANSLATION_LANGUAGE=en \
+make mark_translation PK={PK} TRANSLATION_LANGUAGE=en \
   TRANSLATION_DOCX=fixtures/ean-2025-0195/ean-2025-0195-en.docx INCORPORATE=1
 ```
 
@@ -388,6 +388,42 @@ make mark_article LANGUAGE=pt DOCX=fixtures/ean-2025-0195/ean-2025-0195-pt.docx 
 ```
 
 A última linha da opção 3, quando o ficheiro é gravado, é `has_sub_article True`.
+
+### Mais de uma tradução
+
+`mark_article` marca o original e uma tradução. Cada idioma a mais entra com `mark_translation`, no pk do original impresso por `mark_article`. Os idiomas aceites continuam a ser `pt`, `en` e `es`, e cada tradução tem de ser diferente do original e das traduções já gravadas.
+
+1. Original e primeira tradução
+
+```bash
+docker compose -f local.yml run --rm django python manage.py mark_article \
+  --language pt --docx fixtures/ean-2025-0195/ean-2025-0195-pt.docx \
+  --translation-language en --translation-docx fixtures/ean-2025-0195/ean-2025-0195-en.docx \
+  --incorporate
+```
+
+```bash
+make mark_article LANGUAGE=pt DOCX=fixtures/ean-2025-0195/ean-2025-0195-pt.docx \
+  TRANSLATION_LANGUAGE=en TRANSLATION_DOCX=fixtures/ean-2025-0195/ean-2025-0195-en.docx \
+  INCORPORATE=1
+```
+
+2. Segunda tradução no mesmo original
+
+Troca `{PK}` pelo pk do original impresso no passo anterior. `--incorporate` escreve o `<sub-article>` dessa tradução no XML do original quando a marcação termina.
+
+```bash
+docker compose -f local.yml run --rm django python manage.py mark_translation {PK} \
+  --language es --docx fixtures/ean-2025-0195/ean-2025-0195-es.docx \
+  --incorporate
+```
+
+```bash
+make mark_translation PK={PK} TRANSLATION_LANGUAGE=es \
+  TRANSLATION_DOCX=fixtures/ean-2025-0195/ean-2025-0195-es.docx INCORPORATE=1
+```
+
+Repete o passo 2 para cada idioma adicional, com `--language` e `--docx` desse idioma.
 
 ---
 

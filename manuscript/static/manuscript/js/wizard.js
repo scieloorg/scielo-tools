@@ -519,14 +519,48 @@ function bindManuscriptFigureActions() {
     });
 }
 
+function bindManuscriptPreviewCollapse() {
+    if (window.__manuscriptPreviewCollapseBound) {
+        return;
+    }
+    const layout = document.getElementById("manuscript-wizard-layout");
+    const collapseBtn = document.querySelector("[data-preview-collapse]");
+    const railBtn = document.querySelector("[data-preview-rail]");
+    if (!layout || !collapseBtn || !railBtn) {
+        return;
+    }
+    window.__manuscriptPreviewCollapseBound = true;
+    const storageKey = "manuscript-wizard-preview-collapsed";
+
+    const apply = (collapsed) => {
+        layout.classList.toggle("is-preview-collapsed", collapsed);
+        const expanded = collapsed ? "false" : "true";
+        collapseBtn.setAttribute("aria-expanded", expanded);
+        railBtn.setAttribute("aria-expanded", expanded);
+        try {
+            localStorage.setItem(storageKey, collapsed ? "1" : "0");
+        } catch (_err) {}
+    };
+
+    apply(layout.classList.contains("is-preview-collapsed"));
+    collapseBtn.addEventListener("click", () => {
+        apply(true);
+    });
+    railBtn.addEventListener("click", () => {
+        apply(false);
+    });
+}
+
 if (document.readyState === "loading") {
     document.addEventListener("DOMContentLoaded", () => {
         bindManuscriptPreviewModal();
+        bindManuscriptPreviewCollapse();
         bindManuscriptFigureActions();
         bindManuscriptMarkingStatus();
     });
 } else {
     bindManuscriptPreviewModal();
+    bindManuscriptPreviewCollapse();
     bindManuscriptFigureActions();
     bindManuscriptMarkingStatus();
 }

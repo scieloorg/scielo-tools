@@ -421,6 +421,39 @@ def _build_translation_subarticle(translation, parent_root):
     return sub
 
 
+def translation_subarticle_xml(translation):
+    try:
+        translation_root = _parse_article_xml(translation.assembled_xml)
+    except AssemblyError:
+        return ""
+    if not _article_is_complete(translation_root):
+        return ""
+    parent = translation.source_manuscript
+    parent_root = None
+    if parent is not None:
+        try:
+            parent_root = _parse_article_xml(parent.assembled_xml)
+        except AssemblyError:
+            parent_root = None
+    if not _article_is_complete(parent_root):
+        parent_root = etree.fromstring(
+            b"<article><front><article-meta/></front>"
+            b"<body/><back><ref-list/></back></article>"
+        )
+    try:
+        sub = _build_translation_subarticle(translation, parent_root)
+    except AssemblyError:
+        return ""
+    display = etree.Element(
+        "sub-article",
+        attrib=dict(sub.attrib),
+        nsmap={"xlink": "http://www.w3.org/1999/xlink"},
+    )
+    for child in list(sub):
+        display.append(child)
+    return etree.tostring(display, pretty_print=True, encoding="unicode")
+
+
 def _validate_without_status_change(manuscript, user):
     from manuscript.services.validation import run_manuscript_validation
 
@@ -432,7 +465,7 @@ def _validate_without_status_change(manuscript, user):
         manuscript.save(update_fields=["status", "updated"])
 
 
-def incorporate_translation(translation, user=None):
+def incorporate_translation(translation, user=None, *, validate=True):
     if (
         translation.role != ManuscriptRole.TRANSLATION
         or translation.source_manuscript_id is None
@@ -516,7 +549,8 @@ def incorporate_translation(translation, user=None):
     with transaction.atomic():
         original.save(update_fields=original_fields)
         translation.save(update_fields=translation_fields)
-        _validate_without_status_change(original, user)
+        if validate:
+            _validate_without_status_change(original, user)
     return translation
 
 
@@ -664,6 +698,11 @@ def generate_packtools_pdf(xml_text, xml_name, figures):
                 ):
                     continue
                 figure = _figure_for_href(figures, href, index)
+                if figure is None:
+                    base, ext = os.path.splitext(href)
+                    if len(base) > 3 and base[-3] == "-" and base[-2:].isalpha():
+                        plain = f"{base[:-3]}{ext}" if ext else base[:-3]
+                        figure = _figure_for_href(figures, plain, index)
                 if figure is not None:
                     asset_hrefs.append((href, figure))
         for figure in figures:
@@ -741,24 +780,27 @@ def generate_packtools_pdf(xml_text, xml_name, figures):
                 if tg is None:
                     tg = etree.SubElement(am, "title-group")
                 etree.SubElement(tg, "article-title").text = ""
-        _lang, document = next(
-            iter(
-                pipeline_docx_by_language(
-                    xml_tree,
-                    {
-                        "base_layout": base_layout,
-                        "assets_dir": tmp,
-                    },
-                )
-            )
-        )
         stem, _ext = os.path.splitext(xml_name)
-        docx_path = os.path.join(tmp, f"{stem}.docx")
-        document.save(docx_path)
         binary = (getattr(settings, "LIBREOFFICE_BINARY", "") or "").strip() or None
-        pdf_path = convert_docx_to_pdf(docx_path, binary)
-        with open(pdf_path, "rb") as fh:
-            return fh.read()
+        produced = []
+        for index, (lang, document) in enumerate(
+            pipeline_docx_by_language(
+                xml_tree,
+                {
+                    "base_layout": base_layout,
+                    "assets_dir": tmp,
+                },
+            )
+        ):
+            suffix = "" if index == 0 else f"-{(lang or index)}"
+            docx_path = os.path.join(tmp, f"{stem}{suffix}.docx")
+            document.save(docx_path)
+            pdf_path = convert_docx_to_pdf(docx_path, binary)
+            with open(pdf_path, "rb") as fh:
+                produced.append((lang, fh.read()))
+        if not produced:
+            raise AssemblyError(_("PDF generation failed: %s") % "no document")
+        return produced
     except AssemblyError:
         raise
     except Exception as exc:
@@ -785,11 +827,60 @@ def _save_or_replace_manuscript_document(
     return doc
 
 
+def _translation_figures(manuscript):
+    if not getattr(manuscript, "pk", None):
+        return []
+    if manuscript.role != ManuscriptRole.ORIGINAL:
+        return []
+    figures = []
+    incorporated = manuscript.translations.filter(
+        incorporation_status=IncorporationStatus.INCORPORATED
+    ).order_by("subarticle_id", "pk")
+    for translation in incorporated:
+        figures.extend(
+            translation.figure_files.select_related("image").order_by("number", "pk")
+        )
+    return figures
+
+
 def build_sps_zip(
-    manuscript, include_pdf=False, allow_fallback_stem=False, pdf_bytes=None
+    manuscript,
+    include_pdf=False,
+    allow_fallback_stem=False,
+    pdf_bytes=None,
+    translation_pdfs=None,
 ):
     if not (manuscript.assembled_xml or "").strip():
         assemble_manuscript_xml(manuscript, allow_partial=allow_fallback_stem)
+    if manuscript.pk and manuscript.role == ManuscriptRole.ORIGINAL:
+        ready = manuscript.translations.exclude(
+            incorporation_status=IncorporationStatus.WITHDRAWN
+        ).order_by("subarticle_id", "pk")
+        for translation in ready:
+            xml_text = (translation.assembled_xml or "").strip()
+            if not xml_text:
+                assembled = None
+                try:
+                    assembled = assemble_manuscript_xml(translation)
+                except AssemblyError:
+                    assembled = None
+                if assembled:
+                    translation.refresh_from_db()
+                    xml_text = (translation.assembled_xml or "").strip()
+            parsed = None
+            if xml_text:
+                try:
+                    parsed = _parse_article_xml(xml_text)
+                except AssemblyError:
+                    parsed = None
+            if parsed is None or not _article_is_complete(parsed):
+                continue
+            incorporate_translation(
+                translation,
+                user=manuscript.updated_by,
+                validate=False,
+            )
+        manuscript.refresh_from_db()
     fallback_stem = (
         f"manuscript-{manuscript.pk or 'draft'}" if allow_fallback_stem else ""
     )
@@ -803,12 +894,17 @@ def build_sps_zip(
         figures = list(
             manuscript.figure_files.select_related("image").order_by("number")
         )
+    translation_pdfs = list(translation_pdfs or [])
     if include_pdf:
-        pdf_bytes = generate_packtools_pdf(
+        pdf_figures = list(figures)
+        pdf_figures.extend(_translation_figures(manuscript))
+        produced = generate_packtools_pdf(
             manuscript.assembled_xml,
             "article.xml",
-            figures,
+            pdf_figures,
         )
+        pdf_bytes = produced[0][1]
+        translation_pdfs = produced[1:]
     elif pdf_bytes is None and manuscript.pk:
         stored = (
             type(manuscript)
@@ -858,6 +954,7 @@ def build_sps_zip(
                 figure,
             )
         )
+    renamed_translation_figure = False
     if manuscript.pk and manuscript.role == ManuscriptRole.ORIGINAL:
         packed_root = etree.fromstring(packed_xml.encode("utf-8"))
         for sub in packed_root.findall("sub-article"):
@@ -875,7 +972,7 @@ def build_sps_zip(
                 )
             )
             used_ids = set()
-            graphics = sub.xpath(".//*[local-name()='graphic']")
+            graphics = sub.xpath(".//*[local-name()='fig']/*[local-name()='graphic']")
             for index, graphic in enumerate(graphics, start=1):
                 href = _graphic_href(graphic)
                 if not href or href.startswith(("http://", "https://")):
@@ -894,8 +991,23 @@ def build_sps_zip(
                 if figure is None:
                     continue
                 used_ids.add(figure.pk)
-                name = os.path.basename(href.replace("\\", "/"))
-                entries.append((name, figure))
+                sps_name = f"{stem}-gf{index:02d}"
+                if language:
+                    sps_name = f"{sps_name}-{language}"
+                sps_name = f"{sps_name}{_figure_extension(href)}"
+                for key in list(graphic.attrib):
+                    if key == "href" or key.endswith("}href"):
+                        graphic.set(key, sps_name)
+                        break
+                entries.append((sps_name, figure))
+                renamed_translation_figure = True
+        if renamed_translation_figure:
+            packed_xml = etree.tostring(
+                packed_root,
+                xml_declaration=True,
+                encoding="UTF-8",
+                doctype=jats_doctype(),
+            ).decode("utf-8")
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w", compression=zipfile.ZIP_DEFLATED) as archive:
         archive.writestr(f"{stem}.xml", packed_xml.encode("utf-8"))
@@ -914,6 +1026,9 @@ def build_sps_zip(
             written_names.add(name)
         if pdf_bytes:
             archive.writestr(f"{stem}.pdf", pdf_bytes)
+        for lang, payload in translation_pdfs:
+            code = (lang or "").strip() or "translation"
+            archive.writestr(f"{stem}-{code}.pdf", payload)
     buffer.seek(0)
     zip_name = f"{stem}.zip"
     return _save_or_replace_manuscript_document(
@@ -930,11 +1045,14 @@ def generate_manuscript_pdf_document(manuscript):
         acronym=_acronym_from_manuscript(manuscript),
         fallback_stem=fallback_stem,
     )
-    pdf_bytes = generate_packtools_pdf(
+    pdf_figures = list(manuscript.figure_files.select_related("image").all())
+    pdf_figures.extend(_translation_figures(manuscript))
+    produced = generate_packtools_pdf(
         manuscript.assembled_xml,
         "article.xml",
-        list(manuscript.figure_files.select_related("image").all()),
+        pdf_figures,
     )
+    pdf_bytes = produced[0][1]
     doc = _save_or_replace_manuscript_document(
         manuscript, "generated_pdf", f"{stem}.pdf", pdf_bytes
     )
@@ -942,6 +1060,7 @@ def generate_manuscript_pdf_document(manuscript):
         manuscript,
         allow_fallback_stem=True,
         pdf_bytes=pdf_bytes,
+        translation_pdfs=produced[1:],
     )
     return doc
 

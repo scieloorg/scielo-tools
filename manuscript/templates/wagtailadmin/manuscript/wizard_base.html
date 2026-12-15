@@ -1,5 +1,5 @@
 {% extends "wagtailadmin/generic/base.html" %}
-{% load i18n static %}
+{% load i18n static wagtailadmin_tags %}
 
 {% block extra_css %}
     {{ block.super }}
@@ -9,7 +9,13 @@
 {% block extra_js %}
     {{ block.super }}
     {% include "wagtailadmin/manuscript/i18n_script.html" %}
+    <script src="{% static 'manuscript/js/vendor/codemirror-xml.js' %}" defer></script>
+    <script src="{% static 'manuscript/js/xml-editor.js' %}" defer></script>
     <script src="{% static 'manuscript/js/wizard.js' %}" defer></script>
+    <script src="{% versioned_static 'wagtailadmin/js/vendor/jquery.iframe-transport.js' %}"></script>
+    <script src="{% versioned_static 'wagtailadmin/js/vendor/jquery.fileupload.js' %}"></script>
+    <script src="{% versioned_static 'wagtailadmin/js/vendor/jquery.fileupload-process.js' %}"></script>
+    <script src="{% static 'manuscript/js/translations.js' %}" defer></script>
 {% endblock %}
 
 {% block main_content %}
@@ -24,30 +30,36 @@
     {% endif %}
 
     {{ marking_state|json_script:"manuscript-marking-state" }}
+    {{ available_languages|json_script:"translation-languages" }}
+    {{ translation_i18n|json_script:"translation-i18n" }}
     <div class="scielo-ds manuscript-wizard" data-step="{{ step }}" data-marking-status-url="{% url 'manuscript_api_marking_status' manuscript.pk %}">
-        {% if step == "front" %}
-            <div class="progress" role="progressbar" aria-valuenow="20" aria-valuemin="0" aria-valuemax="100">
-                <div class="progress-bar" style="width: 20%"></div>
-            </div>
-        {% elif step == "body" %}
-            <div class="progress" role="progressbar" aria-valuenow="40" aria-valuemin="0" aria-valuemax="100">
-                <div class="progress-bar" style="width: 40%"></div>
-            </div>
-        {% elif step == "back" %}
-            <div class="progress" role="progressbar" aria-valuenow="60" aria-valuemin="0" aria-valuemax="100">
-                <div class="progress-bar" style="width: 60%"></div>
-            </div>
-        {% elif step == "validate" %}
-            <div class="progress" role="progressbar" aria-valuenow="80" aria-valuemin="0" aria-valuemax="100">
-                <div class="progress-bar" style="width: 80%"></div>
-            </div>
-        {% else %}
-            <div class="progress" role="progressbar" aria-valuenow="100" aria-valuemin="0" aria-valuemax="100">
-                <div class="progress-bar" style="width: 100%"></div>
-            </div>
-        {% endif %}
-
-        <div class="manuscript-wizard__layout">
+        <div class="progress" role="progressbar" aria-valuenow="{{ progress_percent }}" aria-valuemin="0" aria-valuemax="100">
+            <div class="progress-bar" style="width: {{ progress_percent }}%"></div>
+        </div>
+        <nav class="manuscript-wizard__tabs" aria-label="{% trans 'Idiomas' %}">
+            {% for tab in wizard_tabs %}
+                <a
+                    class="manuscript-wizard__tab{% if tab.active %} is-active{% endif %}"
+                    href="{{ tab.url }}"
+                    {% if tab.active %}aria-current="page"{% endif %}
+                >
+                    {{ tab.label }}
+                </a>
+            {% endfor %}
+            {% if available_languages %}
+                <button type="button" class="manuscript-wizard__tab manuscript-wizard__tab--add" data-translation-add>
+                    +
+                </button>
+            {% endif %}
+        </nav>
+        <div class="manuscript-wizard__layout" id="manuscript-wizard-layout">
+            <script>
+                try {
+                    if (localStorage.getItem("manuscript-wizard-preview-collapsed") === "1") {
+                        document.getElementById("manuscript-wizard-layout").classList.add("is-preview-collapsed");
+                    }
+                } catch (_err) {}
+            </script>
             <div class="manuscript-wizard__toolbar">
                 <nav aria-label="{% trans 'Marking steps' %}">
                     <ul class="nav nav-pills manuscript-wizard__steps">
@@ -62,31 +74,83 @@
                         <li class="nav-item">
                             {% include "wagtailadmin/manuscript/step_part_link.html" with part="back" label="Back" url_name="manuscript_step_back" active=marking_active.back state=marking_state.back.status percent=marking_state.back.percent %}
                         </li>
-                        <li class="manuscript-wizard__step-arrow" aria-hidden="true"></li>
-                        <li class="nav-item">
-                            {% include "wagtailadmin/manuscript/step_part_link.html" with part="validate" label="Validar" url_name="manuscript_step_validate" active=marking_active.validate state=marking_state.validate.status percent=marking_state.validate.percent is_complete=validate_is_complete has_error=validate_has_error %}
-                        </li>
-                        <li class="manuscript-wizard__step-arrow" aria-hidden="true"></li>
-                        <li class="nav-item">
-                            {% include "wagtailadmin/manuscript/step_part_link.html" with part="package" label="Pacote" url_name="manuscript_step_package" active=marking_active.package state=marking_state.package.status percent=marking_state.package.percent %}
-                        </li>
+                        {% if is_translation %}
+                            <li class="manuscript-wizard__step-arrow" aria-hidden="true"></li>
+                            <li class="nav-item">
+                                {% include "wagtailadmin/manuscript/step_part_link.html" with part="xml" label="XML" url_name="manuscript_step_xml" is_complete=translation_xml %}
+                            </li>
+                        {% else %}
+                            <li class="manuscript-wizard__step-arrow" aria-hidden="true"></li>
+                            <li class="nav-item">
+                                {% include "wagtailadmin/manuscript/step_part_link.html" with part="validate" label="Validar" url_name="manuscript_step_validate" active=marking_active.validate state=marking_state.validate.status percent=marking_state.validate.percent is_complete=validate_is_complete has_error=validate_has_error %}
+                            </li>
+                            <li class="manuscript-wizard__step-arrow" aria-hidden="true"></li>
+                            <li class="nav-item">
+                                {% include "wagtailadmin/manuscript/step_part_link.html" with part="package" label="Pacote" url_name="manuscript_step_package" active=marking_active.package state=marking_state.package.status percent=marking_state.package.percent %}
+                            </li>
+                        {% endif %}
                     </ul>
                 </nav>
+                {% if is_translation %}
+                    <div class="manuscript-wizard__incorporate">
+                        {% if manuscript.incorporation_status == "incorporated" %}
+                            <form method="post" action="{% url 'manuscript_translation_withdraw' translations_source_pk manuscript.pk %}">
+                                {% csrf_token %}
+                                <input type="hidden" name="step" value="{{ step }}">
+                                <button type="submit" class="btn btn-sm btn-outline-danger">{% trans "remover idioma do artigo original" %}</button>
+                            </form>
+                        {% else %}
+                            {% if manuscript.incorporate_requested %}
+                                <p>{% trans "Incorporação solicitada." %}</p>
+                            {% endif %}
+                            <form method="post" action="{% url 'manuscript_translation_incorporate' translations_source_pk manuscript.pk %}">
+                                {% csrf_token %}
+                                <input type="hidden" name="step" value="{{ step }}">
+                                <button type="submit" class="btn btn-sm btn-primary">{% trans "adicionar tradução ao artigo original" %}</button>
+                            </form>
+                        {% endif %}
+                        <form
+                            method="post"
+                            action="{% url 'manuscript_translation_remove' translations_source_pk manuscript.pk %}"
+                            onsubmit="return confirm('{% trans 'Remover tradução?' %}')"
+                        >
+                            {% csrf_token %}
+                            <input type="hidden" name="step" value="{{ step }}">
+                            <button type="submit" class="btn btn-sm btn-outline-danger">{% trans "remover tradução" %}</button>
+                        </form>
+                    </div>
+                {% endif %}
             </div>
             <div class="manuscript-wizard__preview-title">
-                <h2>{% trans "Preview" %}</h2>
-                <button
-                    type="button"
-                    class="btn btn-sm btn-outline-secondary manuscript-wizard__preview-expand-btn"
-                    data-preview-expand-open
-                >
-                    {% trans "Expand preview" %}
-                </button>
+                <h2 id="manuscript-preview-heading">{% trans "Preview" %}</h2>
+                <div class="manuscript-wizard__preview-actions">
+                    <button
+                        type="button"
+                        class="btn btn-sm btn-outline-secondary manuscript-wizard__preview-expand-btn"
+                        data-preview-expand-open
+                    >
+                        {% trans "Expand preview" %}
+                    </button>
+                    <button
+                        type="button"
+                        class="btn btn-sm btn-outline-secondary manuscript-wizard__preview-collapse-btn"
+                        data-preview-collapse
+                        aria-expanded="true"
+                        aria-controls="manuscript-preview-panel"
+                        aria-label="{% trans 'Collapse preview' %}"
+                    >
+                        <span class="manuscript-wizard__preview-chevron manuscript-wizard__preview-chevron--collapse" aria-hidden="true"></span>
+                    </button>
+                </div>
             </div>
             <div class="manuscript-wizard__editor">
                 {% block wizard_editor %}{% endblock %}
             </div>
-            <aside class="manuscript-wizard__preview">
+            <aside
+                id="manuscript-preview-panel"
+                class="manuscript-wizard__preview"
+                aria-labelledby="manuscript-preview-heading"
+            >
                 <iframe
                     id="manuscript-preview-frame"
                     class="manuscript-wizard__preview-frame"
@@ -95,6 +159,17 @@
                 ></iframe>
             </aside>
             <div class="manuscript-wizard__editor-extra">{% block wizard_editor_extra %}{% endblock %}</div>
+            <button
+                type="button"
+                class="manuscript-wizard__preview-rail"
+                data-preview-rail
+                aria-expanded="false"
+                aria-controls="manuscript-preview-panel"
+                aria-label="{% trans 'Show preview' %}"
+            >
+                <span class="manuscript-wizard__preview-chevron manuscript-wizard__preview-chevron--expand" aria-hidden="true"></span>
+                <span class="manuscript-wizard__preview-rail-label">{% trans "Preview" %}</span>
+            </button>
         </div>
         <dialog
             id="manuscript-preview-modal"
@@ -134,5 +209,60 @@
             </div>
         </dialog>
         {% block wizard_footer %}{% endblock %}
+        {% if available_languages %}
+            <dialog id="translation-add-dialog" class="manuscript-translation-dialog" aria-labelledby="translation-add-title">
+                <form method="dialog" class="manuscript-translation-dialog__header">
+                    <h2 id="translation-add-title">{% trans "Adicionar tradução" %}</h2>
+                    <button type="submit" class="btn btn-sm btn-secondary" data-translation-add-close>
+                        {% trans "Close" %}
+                    </button>
+                </form>
+                <div class="drop-zone" data-translation-drop>
+                    <p>
+                        {% trans "Arraste e solte documentos .docx nesta área. Cada ficheiro precisa de um idioma antes do envio." %}
+                    </p>
+                    <form
+                        id="manuscript-translation-upload-form"
+                        action="{% url 'manuscript_translations' translations_source_pk %}"
+                        method="POST"
+                        enctype="multipart/form-data"
+                        novalidate
+                    >
+                        {% csrf_token %}
+                        <p>
+                            <label for="id_translation_language">{% trans "Idioma" %}</label>
+                            <select id="id_translation_language" name="language" data-language-select>
+                                <option value="">—</option>
+                                {% for language in available_languages %}
+                                    <option value="{{ language.code }}">{{ language.label }}</option>
+                                {% endfor %}
+                            </select>
+                        </p>
+                        <div class="replace-file-input">
+                            <button class="button bicolor button--icon" type="button">
+                                {% icon name="plus" wrapped=1 %}
+                                {% trans "Ou escolha no computador" %}
+                            </button>
+                            <input
+                                id="id_translation_file"
+                                type="file"
+                                name="file"
+                                multiple
+                                accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+                            >
+                        </div>
+                        <p>
+                            <button type="submit" class="button" data-translation-send hidden>
+                                {% trans "Adicionar tradução" %}
+                            </button>
+                        </p>
+                    </form>
+                </div>
+                <div id="translation-overall-progress" class="progress progress-secondary" hidden>
+                    <div class="bar" style="width: 0%;">0%</div>
+                </div>
+                <ul id="translation-upload-queue" class="manuscript-translation-queue"></ul>
+            </dialog>
+        {% endif %}
     </div>
 {% endblock %}

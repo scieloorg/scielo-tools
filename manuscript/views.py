@@ -26,9 +26,13 @@ from manuscript.forms import (
 )
 from manuscript.i18n import get_manuscript_js_i18n
 from manuscript.models import (
+    IncorporationStatus,
     Manuscript,
     ManuscriptFigureFile,
+    ManuscriptRole,
     ManuscriptStatus,
+    OriginalLanguage,
+    manuscripts_editable_for_user,
     manuscripts_for_user,
 )
 from manuscript.preview import (
@@ -43,7 +47,10 @@ from manuscript.services.assembly import (
     AssemblyError,
     assemble_manuscript_xml,
     build_sps_zip,
+    incorporate_translation,
     refresh_assembled_xml,
+    translation_subarticle_xml,
+    withdraw_translation,
 )
 from manuscript.services.figures import (
     delete_manuscript_figure,
@@ -53,6 +60,7 @@ from manuscript.services.figures import (
 from manuscript.services.intake import (
     ManuscriptIntakeError,
     mark_docx_into_manuscript,
+    mark_translation_docx,
 )
 from manuscript.services.marking import (
     MarkingError,
@@ -93,7 +101,60 @@ from xml_manager.models import SPSPackageValidationStatus
 
 
 def _manuscript_or_404(request, pk):
+    return get_object_or_404(manuscripts_editable_for_user(request.user), pk=pk)
+
+
+def _original_or_404(request, pk):
     return get_object_or_404(manuscripts_for_user(request.user), pk=pk)
+
+
+def _is_ajax(request):
+    return request.headers.get("X-Requested-With") == "XMLHttpRequest" or (
+        "application/json" in (request.headers.get("Accept") or "")
+    )
+
+
+def _error_text(exc):
+    error_messages = getattr(exc, "messages", None)
+    if error_messages:
+        return "; ".join(str(item) for item in error_messages)
+    return str(exc)
+
+
+def _ajax_error(message, status=400):
+    return JsonResponse(
+        {"success": False, "error_message": message},
+        status=status,
+    )
+
+
+_WIZARD_STEPS = {
+    "front": "manuscript_step_front",
+    "body": "manuscript_step_body",
+    "back": "manuscript_step_back",
+    "xml": "manuscript_step_xml",
+    "validate": "manuscript_step_validate",
+    "package": "manuscript_step_package",
+}
+
+
+def _step_url(manuscript, step):
+    target = step
+    if manuscript.role == ManuscriptRole.TRANSLATION:
+        if step == "validate":
+            target = "xml"
+        elif step not in ("front", "body", "back", "xml"):
+            target = "back"
+    elif step == "xml":
+        target = "validate"
+    return reverse(_WIZARD_STEPS[target], args=[manuscript.pk])
+
+
+def _posted_step(request):
+    step = request.POST.get("step") or "back"
+    if step not in ("front", "body", "back", "xml"):
+        return "back"
+    return step
 
 
 def _serialize_manuscript_figures(manuscript, request=None):
@@ -280,6 +341,59 @@ def _wizard_context(request, manuscript, step, form=None):
                 and not validate_has_error
             ):
                 validate_is_complete = True
+    breadcrumbs = [
+        {"url": reverse("wagtailadmin_home"), "label": _("Home")},
+        {
+            "url": reverse("wagtailsnippets_manuscript_manuscript:list"),
+            "label": _("Documentos"),
+        },
+    ]
+    if (
+        manuscript.role == ManuscriptRole.TRANSLATION
+        and manuscript.source_manuscript_id
+    ):
+        source = manuscript.source_manuscript
+        breadcrumbs.append(
+            {
+                "url": reverse("manuscript_step_front", args=[source.pk]),
+                "label": source.title,
+            }
+        )
+    else:
+        source = manuscript
+    breadcrumbs.append({"url": "", "label": manuscript.title})
+    catalog = list(OriginalLanguage.objects.order_by("sort_order", "code"))
+    labels = {item.code: str(item) for item in catalog}
+    family = [source]
+    family.extend(source.translations.order_by("subarticle_id", "pk"))
+    wizard_tabs = [
+        {
+            "label": labels.get(item.language, item.language),
+            "url": _step_url(item, step),
+            "active": item.pk == manuscript.pk,
+        }
+        for item in family
+    ]
+    used = {(item.language or "").strip() for item in family}
+    available_languages = [
+        {"code": item.code, "label": labels[item.code]}
+        for item in catalog
+        if item.code not in used
+    ]
+    translation_xml = ""
+    if manuscript.role == ManuscriptRole.TRANSLATION:
+        translation_xml = translation_subarticle_xml(manuscript)
+        progress_percent = {"front": 25, "body": 50, "back": 75, "xml": 100}.get(
+            step, 100
+        )
+    else:
+        progress_percent = {
+            "front": 20,
+            "body": 40,
+            "back": 60,
+            "validate": 80,
+            "package": 100,
+        }.get(step, 100)
     return {
         "manuscript": manuscript,
         "step": step,
@@ -293,14 +407,17 @@ def _wizard_context(request, manuscript, step, form=None):
         "js_i18n": get_manuscript_js_i18n(),
         "header_title": manuscript.title,
         "header_icon": "manuscript",
-        "breadcrumbs_items": [
-            {"url": reverse("wagtailadmin_home"), "label": _("Home")},
-            {
-                "url": reverse("wagtailsnippets_manuscript_manuscript:list"),
-                "label": _("Documentos"),
-            },
-            {"url": "", "label": manuscript.title},
-        ],
+        "translations_source_pk": source.pk,
+        "wizard_tabs": wizard_tabs,
+        "available_languages": available_languages,
+        "progress_percent": progress_percent,
+        "is_translation": manuscript.role == ManuscriptRole.TRANSLATION,
+        "translation_xml": translation_xml,
+        "translation_i18n": {
+            "chooseLanguage": _("Escolha o idioma antes de enviar."),
+            "uploadFailed": _("Falha no envio."),
+        },
+        "breadcrumbs_items": breadcrumbs,
     }
 
 
@@ -544,6 +661,22 @@ def step_back(request, pk):
         if action == "approve":
             try:
                 approve_back(manuscript, user=request.user)
+                if manuscript.role == ManuscriptRole.TRANSLATION:
+                    assembled = refresh_assembled_xml(manuscript)
+                    if assembled is None:
+                        assemble_manuscript_xml(manuscript)
+                    manuscript.refresh_from_db()
+                    if (
+                        manuscript.incorporation_status
+                        == IncorporationStatus.INCORPORATED
+                    ):
+                        messages.success(
+                            request,
+                            _("Back approved and translation incorporated."),
+                        )
+                    else:
+                        messages.success(request, _("Back approved and XML assembled."))
+                    return redirect("manuscript_step_xml", pk=pk)
                 assemble_manuscript_xml(manuscript)
                 messages.success(request, _("Back approved and XML assembled."))
                 return redirect("manuscript_step_validate", pk=pk)
@@ -576,6 +709,8 @@ def step_back(request, pk):
 @require_admin_access
 def step_validate(request, pk):
     manuscript = _manuscript_or_404(request, pk)
+    if manuscript.role == ManuscriptRole.TRANSLATION:
+        return redirect("manuscript_step_back", pk=pk)
     if request.method == "POST":
         action = request.POST.get("action", "")
         if action in ("save_assembled_xml", "validate"):
@@ -619,8 +754,19 @@ def step_validate(request, pk):
 
 
 @require_admin_access
+def step_translation_xml(request, pk):
+    manuscript = _manuscript_or_404(request, pk)
+    if manuscript.role != ManuscriptRole.TRANSLATION:
+        return redirect("manuscript_step_validate", pk=pk)
+    context = _wizard_context(request, manuscript, "xml")
+    return render(request, "wagtailadmin/manuscript/step_translation_xml.html", context)
+
+
+@require_admin_access
 def step_package(request, pk):
     manuscript = _manuscript_or_404(request, pk)
+    if manuscript.role == ManuscriptRole.TRANSLATION:
+        return redirect("manuscript_step_back", pk=pk)
     if request.method == "POST":
         action = request.POST.get("action", "")
         if action == "build":
@@ -897,3 +1043,104 @@ def api_publish(request, pk):
             "external_id": publication.external_id,
         }
     )
+
+
+@require_admin_access
+@require_http_methods(["GET", "POST"])
+def translations(request, pk):
+    original = _original_or_404(request, pk)
+    if request.method == "GET":
+        return redirect("manuscript_step_front", pk=original.pk)
+    upload = request.FILES.get("file")
+    language = request.POST.get("language") or ""
+    ajax = _is_ajax(request)
+    if not upload:
+        message = str(_("Only .docx files are accepted."))
+        if ajax:
+            return _ajax_error(message)
+        messages.error(request, message)
+        return redirect("manuscript_step_front", pk=original.pk)
+    try:
+        validate_docx_file(upload)
+        translation = mark_translation_docx(original, language, upload)
+    except (FormValidationError, ManuscriptIntakeError) as exc:
+        message = _error_text(exc)
+        if ajax:
+            return _ajax_error(message)
+        messages.error(request, message)
+        return redirect("manuscript_step_front", pk=original.pk)
+    if request.user.is_authenticated:
+        translation.updated_by = request.user
+        translation.save(update_fields=["updated_by", "updated"])
+    step_url = reverse("manuscript_step_front", args=[translation.pk])
+    if ajax:
+        return JsonResponse(
+            {
+                "success": True,
+                "language": translation.language,
+                "step_url": step_url,
+            },
+            status=201,
+        )
+    messages.success(request, _("Tradução adicionada."))
+    return redirect(step_url)
+
+
+@require_admin_access
+@require_POST
+def translation_incorporate(request, pk, translation_pk):
+    original = _original_or_404(request, pk)
+    translation = get_object_or_404(original.translations, pk=translation_pk)
+    step = _posted_step(request)
+    translation.incorporate_requested = True
+    if request.user.is_authenticated:
+        translation.updated_by = request.user
+    translation.save(update_fields=["incorporate_requested", "updated_by", "updated"])
+    original_xml = (original.assembled_xml or "").strip()
+    translation_xml = (translation.assembled_xml or "").strip()
+    if (
+        translation.incorporation_status != IncorporationStatus.INCORPORATED
+        and original_xml
+        and translation_xml
+    ):
+        try:
+            incorporate_translation(translation, user=request.user)
+        except AssemblyError as exc:
+            messages.error(request, _error_text(exc))
+            return redirect(_step_url(translation, step))
+        messages.success(request, _("Tradução incorporada."))
+        return redirect(_step_url(translation, step))
+    messages.success(request, _("Incorporação solicitada."))
+    return redirect(_step_url(translation, step))
+
+
+@require_admin_access
+@require_POST
+def translation_withdraw(request, pk, translation_pk):
+    original = _original_or_404(request, pk)
+    translation = get_object_or_404(original.translations, pk=translation_pk)
+    step = _posted_step(request)
+    try:
+        withdraw_translation(translation, user=request.user)
+    except AssemblyError as exc:
+        messages.error(request, _error_text(exc))
+        return redirect(_step_url(translation, step))
+    messages.success(request, _("Tradução retirada."))
+    return redirect(_step_url(translation, step))
+
+
+@require_admin_access
+@require_POST
+def translation_remove(request, pk, translation_pk):
+    original = _original_or_404(request, pk)
+    translation = get_object_or_404(original.translations, pk=translation_pk)
+    step = _posted_step(request)
+    if translation.incorporation_status == IncorporationStatus.INCORPORATED:
+        try:
+            withdraw_translation(translation, user=request.user)
+        except AssemblyError as exc:
+            messages.error(request, _error_text(exc))
+            return redirect(_step_url(translation, step))
+    translation.delete()
+    messages.success(request, _("Tradução removida."))
+    return redirect(_step_url(original, step))

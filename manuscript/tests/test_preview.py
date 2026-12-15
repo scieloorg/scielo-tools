@@ -1,3 +1,4 @@
+from pathlib import Path
 from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
@@ -668,4 +669,18 @@ class PreviewTests(TestCase):
             self.assertContains(response, 'id="manuscript-preview-modal"')
             self.assertContains(response, 'id="manuscript-preview-modal-frame"')
             self.assertContains(response, "data-preview-expand-close")
+            self.assertContains(response, 'id="manuscript-wizard-layout"')
+            self.assertContains(response, "data-preview-collapse")
+            self.assertContains(response, "data-preview-rail")
+            self.assertContains(response, "manuscript-wizard-preview-collapsed")
+            self.assertContains(response, 'aria-controls="manuscript-preview-panel"')
             self.assertContains(response, f'src="{preview_url}"')
+
+    def test_wizard_js_toggles_preview_collapse(self):
+        source = Path("manuscript/static/manuscript/js/wizard.js").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn("function bindManuscriptPreviewCollapse()", source)
+        self.assertIn("manuscript-wizard-preview-collapsed", source)
+        self.assertIn("is-preview-collapsed", source)
+        self.assertIn("bindManuscriptPreviewCollapse();", source)

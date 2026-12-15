@@ -1061,6 +1061,12 @@ msgstr "Pré-visualização"
 msgid "Expand preview"
 msgstr "Ampliar pré-visualização"
 
+msgid "Collapse preview"
+msgstr "Recolher pré-visualização"
+
+msgid "Show preview"
+msgstr "Mostrar pré-visualização"
+
 msgid "Open in new tab"
 msgstr "Abrir em nova aba"
 

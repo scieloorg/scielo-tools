@@ -23,8 +23,25 @@ urlpatterns = [
     path("<int:pk>/front/", views.step_front, name="manuscript_step_front"),
     path("<int:pk>/body/", views.step_body, name="manuscript_step_body"),
     path("<int:pk>/back/", views.step_back, name="manuscript_step_back"),
+    path("<int:pk>/xml/", views.step_translation_xml, name="manuscript_step_xml"),
     path("<int:pk>/validate/", views.step_validate, name="manuscript_step_validate"),
     path("<int:pk>/package/", views.step_package, name="manuscript_step_package"),
+    path("<int:pk>/translations/", views.translations, name="manuscript_translations"),
+    path(
+        "<int:pk>/translations/<int:translation_pk>/incorporate/",
+        views.translation_incorporate,
+        name="manuscript_translation_incorporate",
+    ),
+    path(
+        "<int:pk>/translations/<int:translation_pk>/withdraw/",
+        views.translation_withdraw,
+        name="manuscript_translation_withdraw",
+    ),
+    path(
+        "<int:pk>/translations/<int:translation_pk>/remove/",
+        views.translation_remove,
+        name="manuscript_translation_remove",
+    ),
     path(
         "<int:pk>/preview/<str:part>/",
         views.preview_part,
