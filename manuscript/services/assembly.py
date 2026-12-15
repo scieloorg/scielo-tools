@@ -1,3 +1,4 @@
+import copy
 import io
 import os
 import re
@@ -7,6 +8,8 @@ import zipfile
 
 from django.conf import settings
 from django.core.files.base import ContentFile
+from django.db import transaction
+from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
 from lxml import etree
 from packtools.sps.formats.pdf.convert import convert_docx_to_pdf
@@ -15,8 +18,9 @@ from packtools.sps.utils import xml_utils as packtools_xml_utils
 from wagtail.documents.models import Document
 
 from body.data_utils import promote_encoded_formulas
+from manuscript.models import IncorporationStatus, ManuscriptRole, OriginalLanguage
 from manuscript.services.marking import build_manuscript_ref_list_xml
-from xml_manager.assembly import JATS_DOCTYPE, drop_corresp, generate_xml_sps
+from xml_manager.assembly import XML_LANG, drop_corresp, generate_xml_sps, jats_doctype
 
 
 class AssemblyError(Exception):
@@ -170,8 +174,13 @@ def package_xml_with_sps_names(xml_text, acronym="", fallback_stem=""):
     stem = sps_package_stem(xml_text, acronym=acronym, fallback_stem=fallback_stem)
     root = etree.fromstring(xml_text.encode("utf-8"))
     drop_corresp(root)
+    root.set("dtd-version", settings.JATS_DTD_VERSION)
     renames = []
-    graphics = root.xpath(".//*[local-name()='fig']/*[local-name()='graphic']")
+    graphics = [
+        graphic
+        for graphic in root.xpath(".//*[local-name()='fig']/*[local-name()='graphic']")
+        if not _inside_subarticle(graphic)
+    ]
     for index, graphic in enumerate(graphics, start=1):
         old = _graphic_href(graphic)
         new_name = f"{stem}-gf{index:02d}{_figure_extension(old)}"
@@ -181,7 +190,7 @@ def package_xml_with_sps_names(xml_text, acronym="", fallback_stem=""):
         root,
         xml_declaration=True,
         encoding="UTF-8",
-        doctype=JATS_DOCTYPE,
+        doctype=jats_doctype(),
     ).decode("utf-8")
     return stem, packed, renames
 
@@ -210,6 +219,340 @@ _DEFAULT_PDF_LAYOUT = os.path.join(
 )
 
 
+def _inside_subarticle(element):
+    parent = element.getparent()
+    while parent is not None:
+        if etree.QName(parent).localname == "sub-article":
+            return True
+        parent = parent.getparent()
+    return False
+
+
+def _parse_article_xml(xml_text):
+    try:
+        return etree.fromstring((xml_text or "").encode("utf-8"))
+    except etree.XMLSyntaxError as exc:
+        raise AssemblyError(_("Assembled XML is invalid")) from exc
+
+
+def _serialize_article(root):
+    return etree.tostring(
+        root,
+        xml_declaration=True,
+        encoding="UTF-8",
+        pretty_print=True,
+        doctype=jats_doctype(),
+    ).decode("utf-8")
+
+
+def _article_is_complete(root):
+    if root is None or etree.QName(root).localname != "article":
+        return False
+    back = root.find("back")
+    return (
+        root.find("front") is not None
+        and root.find("body") is not None
+        and back is not None
+        and back.find("ref-list") is not None
+    )
+
+
+def _build_translation_subarticle(translation, parent_root):
+    translation_root = _parse_article_xml(translation.assembled_xml)
+    if not _article_is_complete(translation_root):
+        raise AssemblyError(_("Translation article XML is incomplete."))
+    front = translation_root.find("front")
+    body = translation_root.find("body")
+    back = translation_root.find("back")
+    parent_meta = parent_root.find("front/article-meta")
+    suffix = (translation.id_suffix or "").strip() or "00"
+    language = (translation.language or "").strip()
+    stub = etree.Element("front-stub")
+    article_meta = None
+    for child in list(front):
+        name = etree.QName(child).localname
+        if name == "journal-meta":
+            continue
+        if name == "article-meta":
+            article_meta = child
+            continue
+        stub.append(copy.deepcopy(child))
+    omitted = {
+        "pub-date",
+        "volume",
+        "elocation-id",
+        "history",
+        "counts",
+        "article-id",
+    }
+    if article_meta is not None:
+        for child in list(article_meta):
+            name = etree.QName(child).localname
+            same = False
+            if parent_meta is not None and name in omitted:
+                if name == "article-id":
+                    pub_type = child.get("pub-id-type") or ""
+                    text = "".join(child.itertext()).strip()
+                    for other in parent_meta.findall("article-id"):
+                        other_text = "".join(other.itertext()).strip()
+                        if (other.get("pub-id-type") or "") == pub_type and (
+                            other_text == text
+                        ):
+                            same = True
+                            break
+                elif name == "pub-date":
+                    pub_type = child.get("pub-type") or ""
+                    parts = tuple(
+                        (
+                            etree.QName(part).localname,
+                            (part.text or "").strip(),
+                        )
+                        for part in child
+                    )
+                    for other in parent_meta.findall("pub-date"):
+                        other_parts = tuple(
+                            (
+                                etree.QName(part).localname,
+                                (part.text or "").strip(),
+                            )
+                            for part in other
+                        )
+                        if (other.get("pub-type") or "") == pub_type and (
+                            other_parts == parts
+                        ):
+                            same = True
+                            break
+                elif name in {"volume", "elocation-id"}:
+                    text = "".join(child.itertext()).strip()
+                    for other in parent_meta.findall(name):
+                        if "".join(other.itertext()).strip() == text:
+                            same = True
+                            break
+                elif name == "history":
+                    parent_history = parent_meta.find("history")
+                    if parent_history is not None:
+                        child_dates = tuple(
+                            (
+                                date.get("date-type") or "",
+                                (date.findtext("year") or "").strip(),
+                                (date.findtext("month") or "").strip(),
+                                (date.findtext("day") or "").strip(),
+                            )
+                            for date in child.findall("date")
+                        )
+                        parent_dates = tuple(
+                            (
+                                date.get("date-type") or "",
+                                (date.findtext("year") or "").strip(),
+                                (date.findtext("month") or "").strip(),
+                                (date.findtext("day") or "").strip(),
+                            )
+                            for date in parent_history.findall("date")
+                        )
+                        same = child_dates == parent_dates
+                elif name == "counts":
+                    parent_counts = parent_meta.find("counts")
+                    if parent_counts is not None:
+                        child_counts = tuple(
+                            (count.get("count-type") or "", (count.text or "").strip())
+                            for count in child
+                        )
+                        parent_count_values = tuple(
+                            (count.get("count-type") or "", (count.text or "").strip())
+                            for count in parent_counts
+                        )
+                        same = child_counts == parent_count_values
+            if same:
+                continue
+            stub.append(copy.deepcopy(child))
+    copied_back = copy.deepcopy(back)
+    for ref_list in list(copied_back.findall("ref-list")):
+        copied_back.remove(ref_list)
+    sub = etree.Element("sub-article")
+    sub.set("article-type", "translation")
+    sub.set("id", translation.subarticle_id or "")
+    sub.set(XML_LANG, language)
+    sub.append(stub)
+    sub.append(copy.deepcopy(body))
+    sub.append(copied_back)
+    parent_ids = set()
+    for element in parent_root.iter():
+        if element is parent_root or _inside_subarticle(element):
+            continue
+        element_id = (element.get("id") or "").strip()
+        if element_id:
+            parent_ids.add(element_id)
+    remap = {}
+    for element in sub.iter():
+        if element is sub:
+            continue
+        element_id = (element.get("id") or "").strip()
+        if element_id and element_id in parent_ids:
+            renamed = f"{element_id}{suffix}"
+            remap[element_id] = renamed
+            element.set("id", renamed)
+    for element in sub.iter():
+        if etree.QName(element).localname == "xref" and (
+            (element.get("ref-type") or "") == "bibr"
+        ):
+            continue
+        rid = element.get("rid")
+        if not rid:
+            continue
+        element.set("rid", " ".join(remap.get(part, part) for part in rid.split()))
+    for element in sub.iter():
+        name = etree.QName(element).localname
+        if name not in {"graphic", "inline-graphic"}:
+            continue
+        href = ""
+        href_key = None
+        for key, value in element.attrib.items():
+            if key == "href" or key.endswith("}href"):
+                href = (value or "").strip()
+                href_key = key
+                break
+        if not href or href.startswith(("http://", "https://")) or not language:
+            continue
+        base, ext = os.path.splitext(href)
+        lang_suffix = f"-{language}"
+        if not base.endswith(lang_suffix):
+            href = f"{base}{lang_suffix}{ext}" if ext else f"{base}{lang_suffix}"
+        element.set(href_key or XLINK_HREF, href)
+    return sub
+
+
+def _validate_without_status_change(manuscript, user):
+    from manuscript.services.validation import run_manuscript_validation
+
+    previous_status = manuscript.status
+    run_manuscript_validation(manuscript, user=user)
+    manuscript.refresh_from_db()
+    if manuscript.status != previous_status:
+        manuscript.status = previous_status
+        manuscript.save(update_fields=["status", "updated"])
+
+
+def incorporate_translation(translation, user=None):
+    if (
+        translation.role != ManuscriptRole.TRANSLATION
+        or translation.source_manuscript_id is None
+    ):
+        raise AssemblyError(_("Only a translation can be incorporated."))
+    original = translation.source_manuscript
+    original.refresh_from_db()
+    code = (translation.language or "").strip()
+    if code == (original.language or "").strip():
+        raise AssemblyError(
+            _("Translation language must differ from the original language.")
+        )
+    if not OriginalLanguage.objects.filter(code=code).exists():
+        raise AssemblyError(_("Language is not an original language."))
+    if not (translation.subarticle_id or "").strip():
+        raise AssemblyError(_("Translation sub-article id is missing."))
+    if (
+        original.translations.filter(
+            language=code,
+            incorporation_status=IncorporationStatus.INCORPORATED,
+        )
+        .exclude(pk=translation.pk)
+        .exists()
+    ):
+        raise AssemblyError(
+            _("Another translation in this language is already incorporated.")
+        )
+    parent_root = _parse_article_xml(original.assembled_xml)
+    if not _article_is_complete(parent_root):
+        raise AssemblyError(_("Original article XML is incomplete."))
+    translation_root = _parse_article_xml(translation.assembled_xml)
+    if not _article_is_complete(translation_root):
+        raise AssemblyError(_("Translation article XML is incomplete."))
+    if (translation_root.get(XML_LANG) or "").strip() != code:
+        raise AssemblyError(
+            _("Translation article language does not match the manuscript language.")
+        )
+    if not (translation.id_suffix or "").strip():
+        used = {
+            value
+            for value in original.translations.exclude(pk=translation.pk).values_list(
+                "id_suffix", flat=True
+            )
+            if value
+        }
+        number = 0
+        while f"{number:02d}" in used:
+            number += 1
+        translation.id_suffix = f"{number:02d}"
+    sub = _build_translation_subarticle(translation, parent_root)
+    replaced = False
+    for child in list(parent_root):
+        if etree.QName(child).localname != "sub-article":
+            continue
+        if (child.get("id") or "") != translation.subarticle_id:
+            continue
+        index = list(parent_root).index(child)
+        parent_root.remove(child)
+        parent_root.insert(index, sub)
+        replaced = True
+        break
+    if not replaced:
+        parent_root.append(sub)
+    original.assembled_xml = _serialize_article(parent_root)
+    translation.incorporation_status = IncorporationStatus.INCORPORATED
+    translation.incorporated_at = timezone.now()
+    translation.incorporate_requested = False
+    translation_fields = [
+        "id_suffix",
+        "incorporation_status",
+        "incorporated_at",
+        "incorporate_requested",
+        "updated",
+    ]
+    original_fields = ["assembled_xml", "updated"]
+    if user is not None:
+        translation.updated_by = user
+        original.updated_by = user
+        translation_fields.append("updated_by")
+        original_fields.append("updated_by")
+    with transaction.atomic():
+        original.save(update_fields=original_fields)
+        translation.save(update_fields=translation_fields)
+        _validate_without_status_change(original, user)
+    return translation
+
+
+def withdraw_translation(translation, user=None):
+    if translation.role != ManuscriptRole.TRANSLATION:
+        raise AssemblyError(_("Only a translation can be withdrawn."))
+    if translation.incorporation_status != IncorporationStatus.INCORPORATED:
+        raise AssemblyError(_("Translation is not incorporated."))
+    original = translation.source_manuscript
+    if original is None:
+        raise AssemblyError(_("Original manuscript was not found."))
+    original.refresh_from_db()
+    parent_root = _parse_article_xml(original.assembled_xml)
+    for child in list(parent_root):
+        if etree.QName(child).localname != "sub-article":
+            continue
+        if (child.get("id") or "") != (translation.subarticle_id or ""):
+            continue
+        parent_root.remove(child)
+    original.assembled_xml = _serialize_article(parent_root)
+    translation.incorporation_status = IncorporationStatus.WITHDRAWN
+    translation.withdrawn_at = timezone.now()
+    translation_fields = ["incorporation_status", "withdrawn_at", "updated"]
+    original_fields = ["assembled_xml", "updated"]
+    if user is not None:
+        translation.updated_by = user
+        original.updated_by = user
+        translation_fields.append("updated_by")
+        original_fields.append("updated_by")
+    with transaction.atomic():
+        original.save(update_fields=original_fields)
+        translation.save(update_fields=translation_fields)
+        _validate_without_status_change(original, user)
+    return translation
+
+
 def assemble_manuscript_xml(manuscript, allow_partial=False):
     front_xml = (manuscript.front_marked_xml or "").strip()
     body_xml = (manuscript.body_marked_xml or "").strip()
@@ -231,21 +574,65 @@ def assemble_manuscript_xml(manuscript, allow_partial=False):
         language=manuscript.language or None,
         specific_use=manuscript.specific_use,
     )
+    translation_language = (manuscript.language or "").strip()
+    if manuscript.role == ManuscriptRole.TRANSLATION and translation_language:
+        root = _parse_article_xml(xml)
+        root.set(XML_LANG, translation_language)
+        xml = _serialize_article(root)
+    if manuscript.pk and manuscript.role == ManuscriptRole.ORIGINAL:
+        incorporated = list(
+            manuscript.translations.filter(
+                incorporation_status=IncorporationStatus.INCORPORATED
+            ).order_by("subarticle_id", "pk")
+        )
+        if incorporated:
+            root = _parse_article_xml(xml)
+            for translation in incorporated:
+                root.append(_build_translation_subarticle(translation, root))
+            xml = _serialize_article(root)
     manuscript.assembled_xml = xml
     manuscript.save(update_fields=["assembled_xml", "updated"])
     return xml
 
 
 def refresh_assembled_xml(manuscript, allow_partial=False):
+    front_xml = (manuscript.front_marked_xml or "").strip()
+    body_xml = (manuscript.body_marked_xml or "").strip()
+    back_xml = (build_manuscript_ref_list_xml(manuscript) or "").strip()
+    complete = bool(front_xml and body_xml and back_xml)
     if not allow_partial:
-        if not (manuscript.front_marked_xml or "").strip():
+        if not complete:
             return None
-        if not (manuscript.body_marked_xml or "").strip():
-            return None
-        back_xml = build_manuscript_ref_list_xml(manuscript)
-        if not back_xml.strip():
-            return None
-        return assemble_manuscript_xml(manuscript)
+        xml = assemble_manuscript_xml(manuscript)
+        if manuscript.role != ManuscriptRole.TRANSLATION:
+            return xml
+        status = manuscript.incorporation_status or IncorporationStatus.DRAFT
+        requested = manuscript.incorporate_requested
+        if requested or status == IncorporationStatus.INCORPORATED:
+            try:
+                incorporate_translation(manuscript, user=manuscript.updated_by)
+            except AssemblyError:
+                if status in {
+                    IncorporationStatus.WITHDRAWN,
+                    IncorporationStatus.INCORPORATED,
+                }:
+                    return xml
+                manuscript.incorporation_status = IncorporationStatus.MARKED
+                manuscript.save(update_fields=["incorporation_status", "updated"])
+            return xml
+        if status == IncorporationStatus.WITHDRAWN:
+            return xml
+        if status != IncorporationStatus.MARKED:
+            manuscript.incorporation_status = IncorporationStatus.MARKED
+            manuscript.save(update_fields=["incorporation_status", "updated"])
+        return xml
+    if (
+        not complete
+        and manuscript.role == ManuscriptRole.TRANSLATION
+        and manuscript.incorporation_status == IncorporationStatus.INCORPORATED
+        and (manuscript.assembled_xml or "").strip()
+    ):
+        return manuscript.assembled_xml
     try:
         return assemble_manuscript_xml(manuscript, allow_partial=True)
     except AssemblyError, ValueError:
@@ -471,6 +858,44 @@ def build_sps_zip(
                 figure,
             )
         )
+    if manuscript.pk and manuscript.role == ManuscriptRole.ORIGINAL:
+        packed_root = etree.fromstring(packed_xml.encode("utf-8"))
+        for sub in packed_root.findall("sub-article"):
+            sub_id = (sub.get("id") or "").strip()
+            language = (sub.get(XML_LANG) or "").strip()
+            translation = manuscript.translations.filter(
+                subarticle_id=sub_id,
+                incorporation_status=IncorporationStatus.INCORPORATED,
+            ).first()
+            if translation is None:
+                continue
+            trans_figures = list(
+                translation.figure_files.select_related("image").order_by(
+                    "number", "pk"
+                )
+            )
+            used_ids = set()
+            graphics = sub.xpath(".//*[local-name()='graphic']")
+            for index, graphic in enumerate(graphics, start=1):
+                href = _graphic_href(graphic)
+                if not href or href.startswith(("http://", "https://")):
+                    continue
+                base, ext = os.path.splitext(href)
+                lang_suffix = f"-{language}" if language else ""
+                plain = href
+                if lang_suffix and base.endswith(lang_suffix):
+                    plain = f"{base[: -len(lang_suffix)]}{ext}"
+                available = [
+                    figure for figure in trans_figures if figure.pk not in used_ids
+                ]
+                figure = _figure_for_href(available, plain, index)
+                if figure is None:
+                    figure = _figure_for_href(available, href, index)
+                if figure is None:
+                    continue
+                used_ids.add(figure.pk)
+                name = os.path.basename(href.replace("\\", "/"))
+                entries.append((name, figure))
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w", compression=zipfile.ZIP_DEFLATED) as archive:
         archive.writestr(f"{stem}.xml", packed_xml.encode("utf-8"))

@@ -119,6 +119,11 @@ MANUSCRIPT_JS_I18N = {
     "articleIds": _("Other identifiers"),
     "addArticleId": _("Add identifier"),
     "idType": _("Identifier type"),
+    "coreFound": _("Found in the SciELO database."),
+    "coreMissing": _("Not found in the SciELO database."),
+    "coreDataHelp": _(
+        "If you believe this data exists in SciELO, get in touch so we can check."
+    ),
 }
 
 

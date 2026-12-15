@@ -941,7 +941,7 @@ def parse_marked(choice):
             parsed, _ = json.JSONDecoder().raw_decode(candidate)
             if isinstance(parsed, dict):
                 return parsed
-        except json.JSONDecodeError, ValueError:
+        except (json.JSONDecodeError, ValueError):
             parsed = None
     return None
 

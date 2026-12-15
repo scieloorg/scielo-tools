@@ -1,6 +1,7 @@
 import hashlib
 from pathlib import Path
 
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import IntegrityError, transaction
 from django.db.models import Q
 from django.utils import timezone
@@ -12,9 +13,12 @@ from body.utils import body_from_docx_upload
 from front.exceptions import FrontDocxError
 from front.utils import front_from_docx_upload
 from manuscript.models import (
+    IncorporationStatus,
     Manuscript,
     ManuscriptMarkingRunStatus,
+    ManuscriptRole,
     ManuscriptStatus,
+    OriginalLanguage,
     get_or_create_manuscript_collection,
 )
 from manuscript.services.marking_jobs import (
@@ -72,7 +76,7 @@ def extract_all_from_docx(uploaded):
     }
 
 
-def ingest_docx_into_manuscript(manuscript, docx, user=None, sync_metadata=True):
+def mark_docx_into_manuscript(manuscript, docx, user=None, sync_metadata=True):
     payload = docx.read()
     digest = hashlib.sha256(payload).hexdigest()
     docx.seek(0)
@@ -84,11 +88,13 @@ def ingest_docx_into_manuscript(manuscript, docx, user=None, sync_metadata=True)
     with transaction.atomic():
         owner = user if user is not None else target.creator
         owner_id = getattr(owner, "pk", None)
-        existing = (
-            Manuscript.objects.select_for_update()
-            .filter(source_sha256=digest, creator_id=owner_id)
-            .first()
-        )
+        identity = {
+            "source_sha256": digest,
+            "creator_id": owner_id,
+            "role": target.role,
+            "source_manuscript_id": target.source_manuscript_id,
+        }
+        existing = Manuscript.objects.select_for_update().filter(**identity).first()
         if existing is None:
             was_new = target.pk is None
             target.source_sha256 = digest
@@ -96,12 +102,22 @@ def ingest_docx_into_manuscript(manuscript, docx, user=None, sync_metadata=True)
                 with transaction.atomic():
                     target.save()
             except IntegrityError:
-                existing = Manuscript.objects.select_for_update().get(
-                    source_sha256=digest,
-                    creator_id=owner_id,
+                existing = (
+                    Manuscript.objects.select_for_update().filter(**identity).first()
                 )
+                if existing is None:
+                    raise
             else:
                 created = was_new
+        if (
+            existing is not None
+            and existing.pk != target.pk
+            and existing.role == ManuscriptRole.TRANSLATION
+            and (existing.language or "") != (target.language or "")
+        ):
+            raise ManuscriptIntakeError(
+                _("A manuscript with this DOCX already exists.")
+            )
         if existing is not None:
             target = existing
             created = False
@@ -208,3 +224,99 @@ def ingest_docx_into_manuscript(manuscript, docx, user=None, sync_metadata=True)
 
     enqueue_manuscript_marking(target, user=user)
     return target, extracted, created
+
+
+def _opened_docx(docx):
+    if isinstance(docx, str | Path):
+        path = Path(docx)
+        return SimpleUploadedFile(path.name, path.read_bytes())
+    return docx
+
+
+def mark_translation_docx(original, language, docx, incorporate=False):
+    if isinstance(original, Manuscript):
+        source = original
+    else:
+        source = Manuscript.objects.filter(pk=original).first()
+        if source is None:
+            raise ManuscriptIntakeError(_("Original manuscript was not found."))
+    if source.role != ManuscriptRole.ORIGINAL:
+        raise ManuscriptIntakeError(
+            _("A translation cannot be the source of another translation.")
+        )
+    code = (language or "").strip()
+    if code == (source.language or "").strip():
+        raise ManuscriptIntakeError(
+            _("Translation language must differ from the original language.")
+        )
+    if not OriginalLanguage.objects.filter(code=code).exists():
+        raise ManuscriptIntakeError(_("Language is not an original language."))
+    if source.translations.filter(language=code).exists():
+        raise ManuscriptIntakeError(_("A translation in this language already exists."))
+    numbers = []
+    for item in source.translations.values_list("subarticle_id", flat=True):
+        text = item or ""
+        if len(text) > 1 and text.startswith("S") and text[1:].isdigit():
+            numbers.append(int(text[1:]))
+    translation = Manuscript(
+        title=source.title,
+        role=ManuscriptRole.TRANSLATION,
+        source_manuscript=source,
+        language=code,
+        article_type=source.article_type,
+        specific_use=source.specific_use,
+        incorporation_status=IncorporationStatus.DRAFT,
+        subarticle_id=f"S{(max(numbers) if numbers else 0) + 1}",
+        creator=source.creator,
+        incorporate_requested=bool(incorporate),
+    )
+    handle = _opened_docx(docx)
+    try:
+        stored, _extracted, _created = mark_docx_into_manuscript(translation, handle)
+    except IntegrityError as exc:
+        raise ManuscriptIntakeError(
+            _("A manuscript with this DOCX already exists.")
+        ) from exc
+    if stored.pk != translation.pk or stored.incorporate_requested != bool(incorporate):
+        stored.incorporate_requested = bool(incorporate)
+        stored.save(update_fields=["incorporate_requested", "updated"])
+    return stored
+
+
+def mark_original_docx(language, docx):
+    code = (language or "").strip()
+    if not OriginalLanguage.objects.filter(code=code).exists():
+        raise ManuscriptIntakeError(_("Language is not an original language."))
+    handle = _opened_docx(docx)
+    stem = Path(getattr(handle, "name", "") or "manuscript").stem or "manuscript"
+    manuscript = Manuscript(
+        title=stem[:512],
+        role=ManuscriptRole.ORIGINAL,
+        language=code,
+    )
+    original, _extracted, _created = mark_docx_into_manuscript(manuscript, handle)
+    return original
+
+
+def mark_article(
+    original_docx,
+    original_language,
+    translation_docx,
+    translation_language,
+    incorporate=False,
+):
+    translation_code = (translation_language or "").strip()
+    if not OriginalLanguage.objects.filter(code=translation_code).exists():
+        raise ManuscriptIntakeError(_("Language is not an original language."))
+    if (original_language or "").strip() == translation_code:
+        raise ManuscriptIntakeError(
+            _("Translation language must differ from the original language.")
+        )
+    original = mark_original_docx(original_language, original_docx)
+    translation = mark_translation_docx(
+        original,
+        translation_code,
+        translation_docx,
+        incorporate=incorporate,
+    )
+    return original, translation

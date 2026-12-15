@@ -943,6 +943,22 @@ msgstr "Texto marcado"
 msgid "XML tags"
 msgstr "tags XML"
 
+#: manuscript/templates/wagtailadmin/manuscript/step_front.html
+msgid "Infos"
+msgstr "Infos"
+
+#: manuscript/i18n.py
+msgid "Found in the SciELO database."
+msgstr "Existente na base de dados do SciELO."
+
+#: manuscript/i18n.py
+msgid "Not found in the SciELO database."
+msgstr "Não encontrado na base de dados do SciELO."
+
+#: manuscript/i18n.py
+msgid "If you believe this data exists in SciELO, get in touch so we can check."
+msgstr "Caso acredite que essa dado existe no SciELO, entre em contato para verificamos!"
+
 #: manuscript/templates/wagtailadmin/manuscript/step_front.html:58
 msgid "Tag"
 msgstr "Tag"

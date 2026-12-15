@@ -1,3 +1,5 @@
+import logging
+
 from celery import shared_task
 from django.contrib.auth import get_user_model
 
@@ -6,6 +8,7 @@ from manuscript.services.assembly import (
     generate_manuscript_html_document,
     generate_manuscript_pdf_document,
 )
+from manuscript.services.core_journal import store_front_core_infos
 from manuscript.services.marking import (
     MarkingError,
     save_body_marked,
@@ -20,6 +23,8 @@ from manuscript.services.marking_jobs import (
 )
 from manuscript.services.validation import run_manuscript_validation
 from xml_manager.models import SPSPackageValidationStatus
+
+logger = logging.getLogger(__name__)
 
 
 def _user_from_id(user_id):
@@ -43,6 +48,13 @@ def persist_front_result(result, manuscript_id, user_id=None):
         fail_run(manuscript_id, "front", exc)
         advance_marking_queue(manuscript_id, user_id=user_id, trigger_post_marking=True)
         raise
+    try:
+        store_front_core_infos(manuscript, marked)
+    except Exception:
+        logger.exception(
+            "Core journal lookup failed after front marking manuscript=%s",
+            manuscript_id,
+        )
     complete_run(manuscript_id, "front", endpoints="local")
     advance_marking_queue(manuscript_id, user_id=user_id, trigger_post_marking=True)
 

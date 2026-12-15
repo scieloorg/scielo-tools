@@ -230,6 +230,36 @@ class ManuscriptPerUserListTests(TestCase):
         self.assertContains(response, "Ana Silva")
         self.assertContains(response, "Bruno Costa")
 
+    def test_translation_is_not_a_top_level_document(self):
+        from manuscript.models import ManuscriptRole, manuscripts_for_user
+
+        Manuscript.objects.create(
+            title="Traducao escondida",
+            role=ManuscriptRole.TRANSLATION,
+            source_manuscript=self.own,
+            language="en",
+            creator=self.owner,
+            subarticle_id="S1",
+        )
+        response = self.client.get(self.list_url)
+        self.assertContains(response, self.own.title)
+        self.assertNotContains(response, "Traducao escondida")
+        self.assertFalse(
+            manuscripts_for_user(self.owner).filter(title="Traducao escondida").exists()
+        )
+        admin = get_user_model().objects.create_superuser(
+            username="admin-translations",
+            email="admin-translations@example.com",
+            password="secret",
+        )
+        self.client.force_login(admin)
+        response = self.client.get(self.list_url)
+        self.assertContains(response, self.own.title)
+        self.assertNotContains(response, "Traducao escondida")
+        self.assertFalse(
+            manuscripts_for_user(admin).filter(title="Traducao escondida").exists()
+        )
+
 
 class ManuscriptCreateIntakeTests(TestCase):
     def setUp(self):
