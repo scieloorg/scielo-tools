@@ -52,7 +52,12 @@
                 </button>
             {% endif %}
         </nav>
-        <div class="manuscript-wizard__layout" id="manuscript-wizard-layout">
+        <div
+            class="manuscript-wizard__layout"
+            id="manuscript-wizard-layout"
+            data-preview-html="{{ preview_src }}"
+            data-preview-pdf="{% url 'manuscript_preview_pdf' manuscript.pk %}"
+        >
             <script>
                 try {
                     if (localStorage.getItem("manuscript-wizard-preview-collapsed") === "1") {
@@ -124,6 +129,33 @@
             <div class="manuscript-wizard__preview-title">
                 <h2 id="manuscript-preview-heading">{% trans "Preview" %}</h2>
                 <div class="manuscript-wizard__preview-actions">
+                    <div
+                        class="manuscript-wizard__preview-mode"
+                        data-preview-mode
+                        data-preview-pdf-ready="{% if manuscript.generated_pdf %}1{% else %}0{% endif %}"
+                        role="group"
+                        aria-label="{% trans 'Preview format' %}"
+                        {% if not manuscript.generated_pdf %}hidden{% endif %}
+                    >
+                        <button
+                            type="button"
+                            class="btn btn-sm btn-outline-secondary is-active"
+                            data-preview-mode-html
+                            aria-pressed="true"
+                            aria-label="{% trans 'HTML preview' %}"
+                        >
+                            HTML
+                        </button>
+                        <button
+                            type="button"
+                            class="btn btn-sm btn-outline-secondary"
+                            data-preview-mode-pdf
+                            aria-pressed="false"
+                            aria-label="{% trans 'PDF preview' %}"
+                        >
+                            PDF
+                        </button>
+                    </div>
                     <button
                         type="button"
                         class="btn btn-sm btn-outline-secondary manuscript-wizard__preview-expand-btn"

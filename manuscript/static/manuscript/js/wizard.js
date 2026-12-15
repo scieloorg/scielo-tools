@@ -28,10 +28,56 @@ async function manuscriptSaveJson(url, payload, csrfToken) {
     return data;
 }
 
+function setManuscriptPreviewMode(mode, url) {
+    const layout = document.getElementById("manuscript-wizard-layout");
+    const group = document.querySelector("[data-preview-mode]");
+    if (!layout) {
+        return;
+    }
+    const htmlUrl = layout.dataset.previewHtml || "";
+    const pdfUrl = layout.dataset.previewPdf || "";
+    const usePdf = mode === "pdf" && Boolean(pdfUrl);
+    const base = url || (usePdf ? pdfUrl : htmlUrl);
+    if (!base) {
+        return;
+    }
+    const separator = base.includes("?") ? "&" : "?";
+    const next = /[?&]t=/.test(base) ? base : `${base}${separator}t=${Date.now()}`;
+    const frame = document.getElementById("manuscript-preview-frame");
+    const modalFrame = document.getElementById("manuscript-preview-modal-frame");
+    const newTabLink = document.getElementById("manuscript-preview-modal-newtab");
+    if (frame) {
+        frame.src = next;
+    }
+    if (modalFrame) {
+        modalFrame.src = next;
+    }
+    if (newTabLink) {
+        newTabLink.href = next;
+    }
+    if (!group) {
+        return;
+    }
+    const htmlButton = group.querySelector("[data-preview-mode-html]");
+    const pdfButton = group.querySelector("[data-preview-mode-pdf]");
+    if (htmlButton) {
+        htmlButton.classList.toggle("is-active", !usePdf);
+        htmlButton.setAttribute("aria-pressed", usePdf ? "false" : "true");
+    }
+    if (pdfButton) {
+        pdfButton.classList.toggle("is-active", usePdf);
+        pdfButton.setAttribute("aria-pressed", usePdf ? "true" : "false");
+    }
+}
+
 async function manuscriptRefreshPreview(previewUrl, panelId) {
     const frame = document.getElementById("manuscript-preview-frame");
     const modalFrame = document.getElementById("manuscript-preview-modal-frame");
     if (frame && previewUrl) {
+        if (document.getElementById("manuscript-wizard-layout")) {
+            setManuscriptPreviewMode("html", previewUrl);
+            return;
+        }
         const separator = previewUrl.includes("?") ? "&" : "?";
         const nextUrl = `${previewUrl}${separator}t=${Date.now()}`;
         frame.src = nextUrl;
@@ -334,7 +380,7 @@ function bindManuscriptMarkingStatus() {
     if (!config.statusUrl) {
         return;
     }
-    const parts = ["front", "body", "back", "validate", "package"];
+    const parts = ["front", "body", "back", "validate", "package", "pdf"];
     const startedDone = {};
     parts.forEach((part) => {
         startedDone[part] = (config.state[part] || {}).status === "done";
@@ -354,6 +400,14 @@ function bindManuscriptMarkingStatus() {
         }
         const data = await response.json();
         applyManuscriptMarkingState(data);
+        if ((data.pdf || {}).status === "done") {
+            const mode = document.querySelector("[data-preview-mode]");
+            if (mode && mode.hidden) {
+                mode.hidden = false;
+                mode.dataset.previewPdfReady = "1";
+                setManuscriptPreviewMode("pdf");
+            }
+        }
         const step = config.step;
         if (parts.includes(step)) {
             const now = (data[step] || {}).status;
@@ -519,6 +573,29 @@ function bindManuscriptFigureActions() {
     });
 }
 
+function bindManuscriptPreviewMode() {
+    if (window.__manuscriptPreviewModeBound) {
+        return;
+    }
+    const group = document.querySelector("[data-preview-mode]");
+    if (!group) {
+        return;
+    }
+    window.__manuscriptPreviewModeBound = true;
+    const htmlButton = group.querySelector("[data-preview-mode-html]");
+    const pdfButton = group.querySelector("[data-preview-mode-pdf]");
+    if (htmlButton) {
+        htmlButton.addEventListener("click", () => {
+            setManuscriptPreviewMode("html");
+        });
+    }
+    if (pdfButton) {
+        pdfButton.addEventListener("click", () => {
+            setManuscriptPreviewMode("pdf");
+        });
+    }
+}
+
 function bindManuscriptPreviewCollapse() {
     if (window.__manuscriptPreviewCollapseBound) {
         return;
@@ -554,12 +631,14 @@ function bindManuscriptPreviewCollapse() {
 if (document.readyState === "loading") {
     document.addEventListener("DOMContentLoaded", () => {
         bindManuscriptPreviewModal();
+        bindManuscriptPreviewMode();
         bindManuscriptPreviewCollapse();
         bindManuscriptFigureActions();
         bindManuscriptMarkingStatus();
     });
 } else {
     bindManuscriptPreviewModal();
+    bindManuscriptPreviewMode();
     bindManuscriptPreviewCollapse();
     bindManuscriptFigureActions();
     bindManuscriptMarkingStatus();

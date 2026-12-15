@@ -4,11 +4,12 @@ from pathlib import Path
 
 from django.contrib import messages
 from django.core.exceptions import ValidationError as FormValidationError
-from django.http import HttpResponse, JsonResponse
+from django.http import FileResponse, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.template.loader import render_to_string
 from django.urls import reverse
 from django.utils.html import format_html
+from django.utils.http import content_disposition_header
 from django.utils.translation import gettext_lazy as _
 from django.views.decorators.clickjacking import xframe_options_sameorigin
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
@@ -814,6 +815,29 @@ def preview_part(request, pk, part):
             "part": part,
         },
     )
+
+
+@require_admin_access
+@require_GET
+@xframe_options_sameorigin
+def preview_pdf(request, pk):
+    manuscript = _manuscript_or_404(request, pk)
+    document = manuscript.generated_pdf
+    handle = None
+    if document is not None and document.file:
+        try:
+            handle = document.file.open("rb")
+        except OSError:
+            handle = None
+    if handle is None:
+        return HttpResponse(
+            format_html("<p class='alert alert-info'>{}</p>", _("PDF is not ready.")),
+            content_type="text/html; charset=utf-8",
+        )
+    name = Path(document.file.name).name or "article.pdf"
+    response = FileResponse(handle, content_type="application/pdf")
+    response["Content-Disposition"] = content_disposition_header(False, name)
+    return response
 
 
 @require_admin_access

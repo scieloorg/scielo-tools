@@ -43,6 +43,11 @@ urlpatterns = [
         name="manuscript_translation_remove",
     ),
     path(
+        "<int:pk>/preview/pdf/",
+        views.preview_pdf,
+        name="manuscript_preview_pdf",
+    ),
+    path(
         "<int:pk>/preview/<str:part>/",
         views.preview_part,
         name="manuscript_preview_part",

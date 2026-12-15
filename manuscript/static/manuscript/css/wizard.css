@@ -374,6 +374,22 @@
     gap: 0.5rem;
 }
 
+.manuscript-wizard__preview-mode {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+}
+
+.manuscript-wizard__preview-mode[hidden] {
+    display: none;
+}
+
+.manuscript-wizard__preview-mode .btn.is-active {
+    background: var(--scielo-text-emphasis);
+    color: var(--scielo-white);
+    border-color: var(--scielo-text-emphasis);
+}
+
 .manuscript-wizard__preview-collapse-btn {
     display: inline-flex;
     align-items: center;

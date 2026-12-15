@@ -1067,6 +1067,18 @@ msgstr "Recolher pré-visualização"
 msgid "Show preview"
 msgstr "Mostrar pré-visualização"
 
+msgid "Preview format"
+msgstr "Formato da pré-visualização"
+
+msgid "HTML preview"
+msgstr "Pré-visualização HTML"
+
+msgid "PDF preview"
+msgstr "Pré-visualização PDF"
+
+msgid "PDF is not ready."
+msgstr "O PDF ainda não está pronto."
+
 msgid "Open in new tab"
 msgstr "Abrir em nova aba"
 
