@@ -204,6 +204,74 @@ ruff check --select S .
 
 ---
 
+## API REST
+
+A base é `/api/v1/`. Com `make up` ou `./local.sh`, o endereço local é http://localhost:8000. Em produção (`production.yml`), a aplicação fica em http://localhost:5000.
+
+Todas as rotas, excepto as de token, exigem `Authorization: Bearer $TOKEN`. O access token obtém-se em [Autenticação, senha e tokens](#autenticação-senha-e-tokens).
+
+```bash
+eval "$(make bearer_token JWT_USERNAME=UTILIZADOR JWT_PASSWORD=SENHA)"
+```
+
+Sem token, a API responde 401 ou 403. Corpo inválido responde 400. Manuscrito de outro utilizador responde 404. Se o Llama não estiver disponível, a marcação de referências, front ou body responde 503.
+
+### Autenticação
+
+| Método | Caminho | Corpo | Resposta |
+|--------|---------|-------|----------|
+| POST | `/api/v1/auth/token/` | JSON: `username`, `password` | `access`, `refresh` |
+| POST | `/api/v1/auth/token/refresh/` | JSON: `refresh` | `access` |
+
+### Marcação
+
+O POST marca o texto. GET em `/api/v1/reference/`, `/api/v1/front/` e `/api/v1/body/` responde 405, e a interface navegável não mostra o formulário nesses três endereços. O GET de cada rota `docx/` mostra o formulário de upload.
+
+| Método | Caminho | Corpo |
+|--------|---------|-------|
+| POST | `/api/v1/reference/` | JSON: `references` (texto com uma referência por linha, ou lista), `type` (`json`, `xml` ou `jats`; omissão `json`) |
+| GET, POST | `/api/v1/reference/docx/` | multipart: `file` (`.docx`), `type` |
+| POST | `/api/v1/front/` | JSON: `front` (texto), `type` (`json` ou `xml`), `language` (opcional, ex.: `pt`, `en`, `es`) |
+| GET, POST | `/api/v1/front/docx/` | multipart: `file`, `type`, `language` |
+| POST | `/api/v1/body/` | JSON ou multipart: `body`, `type` (`json` ou `xml`), `language`, `images` (campo repetível) ou `images_zip` |
+| GET, POST | `/api/v1/body/docx/` | multipart: `file`, `type`, `language`, `images` ou `images_zip` |
+
+Com `type` `jats` em referências, a resposta traz `ref_list` (XML SPS).
+
+```bash
+curl -s -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"references":"Smith J. Nature. 2024.","type":"json"}' \
+  http://localhost:8000/api/v1/reference/
+```
+
+### Manuscritos e traduções
+
+O manuscrito tem de pertencer ao utilizador do token. O idioma da tradução tem de estar cadastrado como idioma original (`pt`, `en`, `es`), ser diferente do idioma do original, e ainda não existir para esse manuscrito.
+
+`POST` em `translations/` grava o `.docx` e enfileira a marcação (resposta 201). `mark` volta a enfileirar. `incorporate` escreve o `<sub-article>` no XML do original. `withdraw` retira esse `<sub-article>`.
+
+| Método | Caminho | Corpo |
+|--------|---------|-------|
+| GET, POST | `/api/v1/manuscripts/<id>/translations/` | POST multipart: `language`, `file` (`.docx`) |
+| GET | `/api/v1/manuscripts/<id>/translations/<translation_id>/` | |
+| POST | `/api/v1/manuscripts/<id>/translations/<translation_id>/mark/` | |
+| POST | `/api/v1/manuscripts/<id>/translations/<translation_id>/incorporate/` | |
+| POST | `/api/v1/manuscripts/<id>/translations/<translation_id>/withdraw/` | |
+| GET | `/api/v1/manuscripts/<id>/translations/<translation_id>/xml/` | XML da tradução (`application/xml`) |
+| GET | `/api/v1/manuscripts/<id>/xml/` | XML canónico do original (`application/xml`) |
+
+O JSON da tradução tem `id`, `language`, `incorporation_status`, `subarticle_id`, `status` e `marking_error`. A listagem fica nesses campos. O detalhe e as respostas de POST incluem também `marking_status`.
+
+```bash
+curl -s -H "Authorization: Bearer $TOKEN" \
+  -F "language=en" \
+  -F "file=@fixtures/ean-2025-0195/ean-2025-0195-en.docx" \
+  http://localhost:8000/api/v1/manuscripts/444/translations/
+```
+
+---
+
 ## Marcação de artigo pela linha de comando
 
 A stack local tem de estar no ar (`make up`). A marcação corre no serviço `celeryworker`. Os caminhos dos DOCX são os de dentro do contentor, iguais aos do repositório porque o código está montado em `/app`. Um ficheiro escrito em `/tmp` dentro do contentor desaparece com `--rm`. Para ficar no disco, use `/app/tmp/...` (no host: `tmp/...`).
