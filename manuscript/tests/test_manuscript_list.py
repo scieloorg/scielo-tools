@@ -555,7 +555,7 @@ class ManuscriptCreateIntakeTests(TestCase):
         revoked = mock_revoke.call_args.args[0]
         self.assertIn("task-back-1", revoked)
         self.assertIn(
-            "remarcado",
+            "re-marked",
             " ".join(str(message) for message in get_messages(second.wsgi_request)),
         )
 

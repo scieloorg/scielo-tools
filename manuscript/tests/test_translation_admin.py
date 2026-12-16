@@ -139,13 +139,13 @@ class TranslationAdminTests(TestCase):
         response = self.client.get(front)
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "Português (pt)")
-        self.assertContains(response, "adicionar tradução ao artigo original")
-        self.assertNotContains(response, "remover idioma do artigo original")
+        self.assertContains(response, "Add translation to the original article")
+        self.assertNotContains(response, "Remove language from the original article")
         html = response.content.decode()
         toolbar = html.split("manuscript-wizard__toolbar", 1)[1]
         toolbar = toolbar.split("manuscript-wizard__preview-title", 1)[0]
-        self.assertIn("adicionar tradução ao artigo original", toolbar)
-        self.assertIn("remover tradução", toolbar)
+        self.assertIn("Add translation to the original article", toolbar)
+        self.assertIn("Remove translation", toolbar)
         self.assertNotContains(response, 'data-marking-part="validate"')
         self.assertNotContains(response, 'data-marking-part="package"')
         self.assertContains(response, 'data-marking-part="xml"')
@@ -203,7 +203,7 @@ class TranslationAdminTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertContains(
             response,
-            "O XML da tradução aparece quando front, body e back estão marcados.",
+            "The translation XML appears when front, body and back are marked.",
         )
         self.assertNotContains(response, "manuscript-xml-preview")
 
@@ -287,7 +287,7 @@ class TranslationAdminTests(TestCase):
         )
         front_url = reverse("manuscript_step_front", args=[translation.pk])
         page = self.client.get(front_url)
-        self.assertContains(page, "adicionar tradução ao artigo original")
+        self.assertContains(page, "Add translation to the original article")
         incorporate_url = reverse(
             "manuscript_translation_incorporate",
             args=[self.original.pk, translation.pk],
@@ -302,10 +302,12 @@ class TranslationAdminTests(TestCase):
         )
         self.assertIn("<sub-article", self.original.assembled_xml)
         incorporated_page = self.client.get(front_url)
-        self.assertContains(incorporated_page, "remover idioma do artigo original")
+        self.assertContains(
+            incorporated_page, "Remove language from the original article"
+        )
         self.assertNotContains(
             incorporated_page,
-            "adicionar tradução ao artigo original",
+            "Add translation to the original article",
         )
         withdraw_url = reverse(
             "manuscript_translation_withdraw",
@@ -345,7 +347,7 @@ class TranslationAdminTests(TestCase):
         translation = self._translation()
         before = self.original.assembled_xml
         front_url = reverse("manuscript_step_front", args=[translation.pk])
-        self.assertContains(self.client.get(front_url), "remover tradução")
+        self.assertContains(self.client.get(front_url), "Remove translation")
         removed = self.client.post(
             reverse(
                 "manuscript_translation_remove",
@@ -458,8 +460,8 @@ class TranslationAdminTests(TestCase):
         )
         self.assertEqual(opened.status_code, 200)
         self.assertContains(opened, "Português (pt)")
-        self.assertContains(opened, "adicionar tradução ao artigo original")
-        self.assertContains(opened, "remover tradução")
+        self.assertContains(opened, "Add translation to the original article")
+        self.assertContains(opened, "Remove translation")
         self.assertNotContains(opened, 'data-marking-part="validate"')
 
 

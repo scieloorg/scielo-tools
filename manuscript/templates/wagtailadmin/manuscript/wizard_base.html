@@ -65,33 +65,39 @@
                     }
                 } catch (_err) {}
             </script>
+            {% trans "Front" as step_front_label %}
+            {% trans "Body" as step_body_label %}
+            {% trans "Back" as step_back_label %}
+            {% trans "XML" as step_xml_label %}
+            {% trans "Validate" as step_validate_label %}
+            {% trans "Package" as step_package_label %}
             <div class="manuscript-wizard__toolbar">
                 <nav aria-label="{% trans 'Marking steps' %}">
                     <ul class="nav nav-pills manuscript-wizard__steps">
                         <li class="nav-item">
-                            {% include "wagtailadmin/manuscript/step_part_link.html" with part="front" label="Front" url_name="manuscript_step_front" active=marking_active.front state=marking_state.front.status percent=marking_state.front.percent %}
+                            {% include "wagtailadmin/manuscript/step_part_link.html" with part="front" label=step_front_label url_name="manuscript_step_front" active=marking_active.front state=marking_state.front.status percent=marking_state.front.percent %}
                         </li>
                         <li class="manuscript-wizard__step-arrow" aria-hidden="true"></li>
                         <li class="nav-item">
-                            {% include "wagtailadmin/manuscript/step_part_link.html" with part="body" label="Body" url_name="manuscript_step_body" active=marking_active.body state=marking_state.body.status percent=marking_state.body.percent %}
+                            {% include "wagtailadmin/manuscript/step_part_link.html" with part="body" label=step_body_label url_name="manuscript_step_body" active=marking_active.body state=marking_state.body.status percent=marking_state.body.percent %}
                         </li>
                         <li class="manuscript-wizard__step-arrow" aria-hidden="true"></li>
                         <li class="nav-item">
-                            {% include "wagtailadmin/manuscript/step_part_link.html" with part="back" label="Back" url_name="manuscript_step_back" active=marking_active.back state=marking_state.back.status percent=marking_state.back.percent %}
+                            {% include "wagtailadmin/manuscript/step_part_link.html" with part="back" label=step_back_label url_name="manuscript_step_back" active=marking_active.back state=marking_state.back.status percent=marking_state.back.percent %}
                         </li>
                         {% if is_translation %}
                             <li class="manuscript-wizard__step-arrow" aria-hidden="true"></li>
                             <li class="nav-item">
-                                {% include "wagtailadmin/manuscript/step_part_link.html" with part="xml" label="XML" url_name="manuscript_step_xml" is_complete=translation_xml %}
+                                {% include "wagtailadmin/manuscript/step_part_link.html" with part="xml" label=step_xml_label url_name="manuscript_step_xml" is_complete=translation_xml %}
                             </li>
                         {% else %}
                             <li class="manuscript-wizard__step-arrow" aria-hidden="true"></li>
                             <li class="nav-item">
-                                {% include "wagtailadmin/manuscript/step_part_link.html" with part="validate" label="Validar" url_name="manuscript_step_validate" active=marking_active.validate state=marking_state.validate.status percent=marking_state.validate.percent is_complete=validate_is_complete has_error=validate_has_error %}
+                                {% include "wagtailadmin/manuscript/step_part_link.html" with part="validate" label=step_validate_label url_name="manuscript_step_validate" active=marking_active.validate state=marking_state.validate.status percent=marking_state.validate.percent is_complete=validate_is_complete has_error=validate_has_error %}
                             </li>
                             <li class="manuscript-wizard__step-arrow" aria-hidden="true"></li>
                             <li class="nav-item">
-                                {% include "wagtailadmin/manuscript/step_part_link.html" with part="package" label="Pacote" url_name="manuscript_step_package" active=marking_active.package state=marking_state.package.status percent=marking_state.package.percent %}
+                                {% include "wagtailadmin/manuscript/step_part_link.html" with part="package" label=step_package_label url_name="manuscript_step_package" active=marking_active.package state=marking_state.package.status percent=marking_state.package.percent %}
                             </li>
                         {% endif %}
                     </ul>
@@ -144,7 +150,7 @@
                             aria-pressed="true"
                             aria-label="{% trans 'HTML preview' %}"
                         >
-                            HTML
+                            {% trans "HTML" %}
                         </button>
                         <button
                             type="button"
@@ -153,7 +159,7 @@
                             aria-pressed="false"
                             aria-label="{% trans 'PDF preview' %}"
                         >
-                            PDF
+                            {% trans "PDF" %}
                         </button>
                     </div>
                     <button
