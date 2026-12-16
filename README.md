@@ -204,6 +204,229 @@ ruff check --select S .
 
 ---
 
+## API REST
+
+A base é `/api/v1/`. Com `make up` ou `./local.sh`, o endereço local é http://localhost:8000. Em produção (`production.yml`), a aplicação fica em http://localhost:5000.
+
+Todas as rotas, excepto as de token, exigem `Authorization: Bearer $TOKEN`. O access token obtém-se em [Autenticação, senha e tokens](#autenticação-senha-e-tokens).
+
+```bash
+eval "$(make bearer_token JWT_USERNAME=UTILIZADOR JWT_PASSWORD=SENHA)"
+```
+
+Sem token, a API responde 401 ou 403. Corpo inválido responde 400. Manuscrito de outro utilizador responde 404. Se o Llama não estiver disponível, a marcação de referências, front ou body responde 503.
+
+### Autenticação
+
+| Método | Caminho | Corpo | Resposta |
+|--------|---------|-------|----------|
+| POST | `/api/v1/auth/token/` | JSON: `username`, `password` | `access`, `refresh` |
+| POST | `/api/v1/auth/token/refresh/` | JSON: `refresh` | `access` |
+
+### Marcação
+
+O POST marca o texto. GET em `/api/v1/reference/`, `/api/v1/front/` e `/api/v1/body/` responde 405, e a interface navegável não mostra o formulário nesses três endereços. O GET de cada rota `docx/` mostra o formulário de upload.
+
+| Método | Caminho | Corpo |
+|--------|---------|-------|
+| POST | `/api/v1/reference/` | JSON: `references` (texto com uma referência por linha, ou lista), `type` (`json`, `xml` ou `jats`; omissão `json`) |
+| GET, POST | `/api/v1/reference/docx/` | multipart: `file` (`.docx`), `type` |
+| POST | `/api/v1/front/` | JSON: `front` (texto), `type` (`json` ou `xml`), `language` (opcional, ex.: `pt`, `en`, `es`) |
+| GET, POST | `/api/v1/front/docx/` | multipart: `file`, `type`, `language` |
+| POST | `/api/v1/body/` | JSON ou multipart: `body`, `type` (`json` ou `xml`), `language`, `images` (campo repetível) ou `images_zip` |
+| GET, POST | `/api/v1/body/docx/` | multipart: `file`, `type`, `language`, `images` ou `images_zip` |
+
+Com `type` `jats` em referências, a resposta traz `ref_list` (XML SPS).
+
+```bash
+curl -s -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"references":"Smith J. Nature. 2024.","type":"json"}' \
+  http://localhost:8000/api/v1/reference/
+```
+
+### Manuscritos e traduções
+
+O manuscrito tem de pertencer ao utilizador do token. O idioma da tradução tem de estar cadastrado como idioma original (`pt`, `en`, `es`), ser diferente do idioma do original, e ainda não existir para esse manuscrito.
+
+`POST` em `translations/` grava o `.docx` e enfileira a marcação (resposta 201). `mark` volta a enfileirar. `incorporate` escreve o `<sub-article>` no XML do original. `withdraw` retira esse `<sub-article>`.
+
+| Método | Caminho | Corpo |
+|--------|---------|-------|
+| GET, POST | `/api/v1/manuscripts/<id>/translations/` | POST multipart: `language`, `file` (`.docx`) |
+| GET | `/api/v1/manuscripts/<id>/translations/<translation_id>/` | |
+| POST | `/api/v1/manuscripts/<id>/translations/<translation_id>/mark/` | |
+| POST | `/api/v1/manuscripts/<id>/translations/<translation_id>/incorporate/` | |
+| POST | `/api/v1/manuscripts/<id>/translations/<translation_id>/withdraw/` | |
+| GET | `/api/v1/manuscripts/<id>/translations/<translation_id>/xml/` | XML da tradução (`application/xml`) |
+| GET | `/api/v1/manuscripts/<id>/xml/` | XML canónico do original (`application/xml`) |
+
+O JSON da tradução tem `id`, `language`, `incorporation_status`, `subarticle_id`, `status` e `marking_error`. A listagem fica nesses campos. O detalhe e as respostas de POST incluem também `marking_status`.
+
+```bash
+curl -s -H "Authorization: Bearer $TOKEN" \
+  -F "language=en" \
+  -F "file=@fixtures/ean-2025-0195/ean-2025-0195-en.docx" \
+  http://localhost:8000/api/v1/manuscripts/{PK}/translations/
+```
+
+---
+
+## Marcação de artigo pela linha de comando
+
+A stack local tem de estar no ar (`make up`). A marcação corre no serviço `celeryworker`. Os caminhos dos DOCX são os de dentro do contentor, iguais aos do repositório porque o código está montado em `/app`. Um ficheiro escrito em `/tmp` dentro do contentor desaparece com `--rm`. Para ficar no disco, use `/app/tmp/...` (no host: `tmp/...`).
+
+Idiomas aceites: `pt`, `en`, `es`. O idioma da tradução tem de ser diferente do idioma do original.
+
+Os exemplos usam o pacote `fixtures/ean-2025-0195`. Troque os caminhos e o pk pelo artigo que for marcar. O Makefile não tem pacote por omissão: `LANGUAGE`, `DOCX` e, quando couber, `PK`, `TRANSLATION_LANGUAGE` e `TRANSLATION_DOCX` são obrigatórios.
+
+### mark_original
+
+Marca um DOCX no idioma original. Não cria tradução nem `<sub-article>`. Imprime o pk do manuscrito. Com `--output`, espera a marcação (até 30 minutos) e grava o `assembled_xml`.
+
+1. Sem gravar ficheiro
+
+```bash
+docker compose -f local.yml run --rm django python manage.py mark_original \
+  --language pt --docx fixtures/ean-2025-0195/ean-2025-0195-pt.docx
+```
+
+```bash
+make mark_original LANGUAGE=pt DOCX=fixtures/ean-2025-0195/ean-2025-0195-pt.docx
+```
+
+2. Gravando o XML
+
+```bash
+docker compose -f local.yml run --rm django python manage.py mark_original \
+  --language pt --docx fixtures/ean-2025-0195/ean-2025-0195-pt.docx \
+  --output /app/tmp/ean-2025-0195/original.xml
+```
+
+```bash
+make mark_original LANGUAGE=pt DOCX=fixtures/ean-2025-0195/ean-2025-0195-pt.docx \
+  OUTPUT=/app/tmp/ean-2025-0195/original.xml
+```
+
+### mark_translation
+
+Marca o DOCX de tradução de um original já gravado. O argumento posicional é o pk desse original. Imprime o pk da tradução. Não grava ficheiro. Sem `--incorporate`, o XML do original fica sem `<sub-article>`.
+
+1. Sem incorporar
+
+```bash
+docker compose -f local.yml run --rm django python manage.py mark_translation {PK} \
+  --language en --docx fixtures/ean-2025-0195/ean-2025-0195-en.docx
+```
+
+```bash
+make mark_translation PK={PK} TRANSLATION_LANGUAGE=en \
+  TRANSLATION_DOCX=fixtures/ean-2025-0195/ean-2025-0195-en.docx
+```
+
+2. Incorporando no XML do original
+
+O `<sub-article>` entra quando a marcação da tradução termina.
+
+```bash
+docker compose -f local.yml run --rm django python manage.py mark_translation {PK} \
+  --language en --docx fixtures/ean-2025-0195/ean-2025-0195-en.docx \
+  --incorporate
+```
+
+```bash
+make mark_translation PK={PK} TRANSLATION_LANGUAGE=en \
+  TRANSLATION_DOCX=fixtures/ean-2025-0195/ean-2025-0195-en.docx INCORPORATE=1
+```
+
+### mark_article
+
+Marca o DOCX do idioma original e o DOCX da tradução na mesma chamada. Imprime os dois pks (original e tradução). `--output` só é aceite junto com `--incorporate`. Sem essa flag o comando recusa e não grava ficheiro.
+
+1. Sem incorporar
+
+```bash
+docker compose -f local.yml run --rm django python manage.py mark_article \
+  --language pt --docx fixtures/ean-2025-0195/ean-2025-0195-pt.docx \
+  --translation-language en --translation-docx fixtures/ean-2025-0195/ean-2025-0195-en.docx
+```
+
+```bash
+make mark_article LANGUAGE=pt DOCX=fixtures/ean-2025-0195/ean-2025-0195-pt.docx \
+  TRANSLATION_LANGUAGE=en TRANSLATION_DOCX=fixtures/ean-2025-0195/ean-2025-0195-en.docx
+```
+
+2. Incorporando, sem gravar ficheiro
+
+```bash
+docker compose -f local.yml run --rm django python manage.py mark_article \
+  --language pt --docx fixtures/ean-2025-0195/ean-2025-0195-pt.docx \
+  --translation-language en --translation-docx fixtures/ean-2025-0195/ean-2025-0195-en.docx \
+  --incorporate
+```
+
+```bash
+make mark_article LANGUAGE=pt DOCX=fixtures/ean-2025-0195/ean-2025-0195-pt.docx \
+  TRANSLATION_LANGUAGE=en TRANSLATION_DOCX=fixtures/ean-2025-0195/ean-2025-0195-en.docx \
+  INCORPORATE=1
+```
+
+3. Incorporando e gravando o XML do original com `<sub-article>`
+
+```bash
+docker compose -f local.yml run --rm django python manage.py mark_article \
+  --language pt --docx fixtures/ean-2025-0195/ean-2025-0195-pt.docx \
+  --translation-language en --translation-docx fixtures/ean-2025-0195/ean-2025-0195-en.docx \
+  --incorporate \
+  --output /app/tmp/ean-2025-0195/original-with-sub-article.xml
+```
+
+```bash
+make mark_article LANGUAGE=pt DOCX=fixtures/ean-2025-0195/ean-2025-0195-pt.docx \
+  TRANSLATION_LANGUAGE=en TRANSLATION_DOCX=fixtures/ean-2025-0195/ean-2025-0195-en.docx \
+  INCORPORATE=1 OUTPUT=/app/tmp/ean-2025-0195/original-with-sub-article.xml
+```
+
+A última linha da opção 3, quando o ficheiro é gravado, é `has_sub_article True`.
+
+### Mais de uma tradução
+
+`mark_article` marca o original e uma tradução. Cada idioma a mais entra com `mark_translation`, no pk do original impresso por `mark_article`. Os idiomas aceites continuam a ser `pt`, `en` e `es`, e cada tradução tem de ser diferente do original e das traduções já gravadas.
+
+1. Original e primeira tradução
+
+```bash
+docker compose -f local.yml run --rm django python manage.py mark_article \
+  --language pt --docx fixtures/ean-2025-0195/ean-2025-0195-pt.docx \
+  --translation-language en --translation-docx fixtures/ean-2025-0195/ean-2025-0195-en.docx \
+  --incorporate
+```
+
+```bash
+make mark_article LANGUAGE=pt DOCX=fixtures/ean-2025-0195/ean-2025-0195-pt.docx \
+  TRANSLATION_LANGUAGE=en TRANSLATION_DOCX=fixtures/ean-2025-0195/ean-2025-0195-en.docx \
+  INCORPORATE=1
+```
+
+2. Segunda tradução no mesmo original
+
+Troca `{PK}` pelo pk do original impresso no passo anterior. `--incorporate` escreve o `<sub-article>` dessa tradução no XML do original quando a marcação termina.
+
+```bash
+docker compose -f local.yml run --rm django python manage.py mark_translation {PK} \
+  --language es --docx fixtures/ean-2025-0195/ean-2025-0195-es.docx \
+  --incorporate
+```
+
+```bash
+make mark_translation PK={PK} TRANSLATION_LANGUAGE=es \
+  TRANSLATION_DOCX=fixtures/ean-2025-0195/ean-2025-0195-es.docx INCORPORATE=1
+```
+
+Repete o passo 2 para cada idioma adicional, com `--language` e `--docx` desse idioma.
+
+---
+
 ## Estrutura do projeto
 
 | App / diretório | Descrição |

@@ -169,6 +169,17 @@ def test_api_requires_auth():
 
 
 @pytest.mark.django_db
+def test_translation_api_requires_auth():
+    client = APIClient()
+    response = client.get("/api/v1/manuscripts/1/translations/")
+    assert response.status_code in (401, 403)
+    response = client.post("/api/v1/manuscripts/1/translations/")
+    assert response.status_code in (401, 403)
+    response = client.get("/api/v1/manuscripts/1/xml/")
+    assert response.status_code in (401, 403)
+
+
+@pytest.mark.django_db
 def test_api_returns_503_without_persisting(monkeypatch):
     def raise_unavailable(_text):
         raise FrontLlamaUnavailableError("Front Llama service unavailable")

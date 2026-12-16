@@ -1,10 +1,13 @@
+from pathlib import Path
 from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
+from django.core.files.base import ContentFile
 from django.test import TestCase
 from django.urls import reverse
 from django.utils.translation import override
 from lxml import html as lhtml
+from wagtail.documents.models import Document
 
 from body.data_utils import get_body_xml
 from body.images import attach_figure_hrefs
@@ -12,6 +15,7 @@ from front.data_utils import get_front_xml
 from manuscript.models import (
     Manuscript,
     ManuscriptReference,
+    ManuscriptRole,
     ManuscriptStatus,
 )
 from manuscript.preview import (
@@ -668,4 +672,140 @@ class PreviewTests(TestCase):
             self.assertContains(response, 'id="manuscript-preview-modal"')
             self.assertContains(response, 'id="manuscript-preview-modal-frame"')
             self.assertContains(response, "data-preview-expand-close")
+            self.assertContains(response, 'id="manuscript-wizard-layout"')
+            self.assertContains(response, "data-preview-collapse")
+            self.assertContains(response, "data-preview-rail")
+            self.assertContains(response, "manuscript-wizard-preview-collapsed")
+            self.assertContains(response, 'aria-controls="manuscript-preview-panel"')
             self.assertContains(response, f'src="{preview_url}"')
+
+    def test_wizard_js_toggles_preview_collapse(self):
+        source = Path("manuscript/static/manuscript/js/wizard.js").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn("function bindManuscriptPreviewCollapse()", source)
+        self.assertIn("manuscript-wizard-preview-collapsed", source)
+        self.assertIn("is-preview-collapsed", source)
+        self.assertIn("bindManuscriptPreviewCollapse();", source)
+        self.assertIn("function setManuscriptPreviewMode(", source)
+        self.assertIn("function bindManuscriptPreviewMode()", source)
+        self.assertIn("bindManuscriptPreviewMode();", source)
+
+    def _attach_pdf(self, manuscript, payload):
+        document = Document(title="article.pdf")
+        document.file.save("article.pdf", ContentFile(payload), save=True)
+        manuscript.generated_pdf = document
+        manuscript.save(update_fields=["generated_pdf", "updated"])
+        return document
+
+    def test_preview_pdf_is_missing_until_the_file_exists(self):
+        user = User.objects.create_superuser(
+            username="pdfmissing",
+            email="pdfmissing@example.com",
+            password="secret",
+        )
+        manuscript = self._assembled_manuscript(user)
+        self.client.force_login(user)
+        response = self.client.get(
+            reverse("manuscript_preview_pdf", args=[manuscript.pk])
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "PDF is not ready.")
+        self.assertNotIn("application/pdf", response["Content-Type"])
+
+    def test_preview_pdf_serves_the_generated_file_inline(self):
+        user = User.objects.create_superuser(
+            username="pdfready",
+            email="pdfready@example.com",
+            password="secret",
+        )
+        manuscript = self._assembled_manuscript(user)
+        payload = b"%PDF-1.4 preview"
+        self._attach_pdf(manuscript, payload)
+        self.client.force_login(user)
+        response = self.client.get(
+            reverse("manuscript_preview_pdf", args=[manuscript.pk])
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response["Content-Type"], "application/pdf")
+        self.assertTrue(response["Content-Disposition"].startswith("inline"))
+        self.assertIn(
+            Path(manuscript.generated_pdf.file.name).name,
+            response["Content-Disposition"],
+        )
+        self.assertEqual(response["X-Frame-Options"], "SAMEORIGIN")
+        self.assertEqual(b"".join(response.streaming_content), payload)
+
+    def test_wizard_hides_pdf_preview_until_the_file_exists(self):
+        user = User.objects.create_superuser(
+            username="pdfhidden",
+            email="pdfhidden@example.com",
+            password="secret",
+        )
+        manuscript = self._assembled_manuscript(user)
+        self.client.force_login(user)
+        response = self.client.get(
+            reverse("manuscript_step_front", args=[manuscript.pk])
+        )
+        mode = lhtml.fromstring(response.content).xpath("//*[@data-preview-mode]")[0]
+        self.assertEqual(mode.get("data-preview-pdf-ready"), "0")
+        self.assertEqual(mode.get("hidden"), "")
+        self.assertIn(
+            reverse("manuscript_preview_pdf", args=[manuscript.pk]),
+            response.content.decode(),
+        )
+
+    def test_wizard_offers_pdf_preview_when_the_file_exists(self):
+        user = User.objects.create_superuser(
+            username="pdfshown",
+            email="pdfshown@example.com",
+            password="secret",
+        )
+        manuscript = self._assembled_manuscript(user)
+        self._attach_pdf(manuscript, b"%PDF-1.4 shown")
+        self.client.force_login(user)
+        response = self.client.get(
+            reverse("manuscript_step_validate", args=[manuscript.pk])
+        )
+        mode = lhtml.fromstring(response.content).xpath("//*[@data-preview-mode]")[0]
+        self.assertEqual(mode.get("data-preview-pdf-ready"), "1")
+        self.assertIsNone(mode.get("hidden"))
+        html_preview = reverse(
+            "manuscript_preview_part", args=[manuscript.pk, "article"]
+        )
+        self.assertContains(response, f'src="{html_preview}"')
+        self.assertContains(
+            response,
+            reverse("manuscript_preview_pdf", args=[manuscript.pk]),
+        )
+
+    def test_translation_preview_offers_its_own_pdf(self):
+        user = User.objects.create_superuser(
+            username="pdftrans",
+            email="pdftrans@example.com",
+            password="secret",
+        )
+        original = self._assembled_manuscript(user)
+        translation = Manuscript.objects.create(
+            title="Translated article",
+            status=ManuscriptStatus.FRONT,
+            creator=user,
+            language="es",
+            role=ManuscriptRole.TRANSLATION,
+            source_manuscript=original,
+            subarticle_id="S1",
+            article_type=original.article_type,
+            specific_use=original.specific_use,
+        )
+        payload = b"%PDF-1.4 translation"
+        self._attach_pdf(translation, payload)
+        self.client.force_login(user)
+        page = self.client.get(reverse("manuscript_step_front", args=[translation.pk]))
+        mode = lhtml.fromstring(page.content).xpath("//*[@data-preview-mode]")[0]
+        self.assertEqual(mode.get("data-preview-pdf-ready"), "1")
+        self.assertIsNone(mode.get("hidden"))
+        pdf_url = reverse("manuscript_preview_pdf", args=[translation.pk])
+        self.assertContains(page, pdf_url)
+        response = self.client.get(pdf_url)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(b"".join(response.streaming_content), payload)

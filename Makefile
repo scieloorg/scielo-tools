@@ -141,6 +141,32 @@ remove_all_body: ## Delete all cached Body rows
 remove_all_manuscript: ## Delete all Manuscript rows
 	docker compose -f $(COMPOSE_FILE) run --rm django python manage.py remove_all_manuscript --no-input
 
+mark_original: ## Mark one original-language DOCX (LANGUAGE DOCX [OUTPUT])
+	@test -n "$(LANGUAGE)" || (echo "LANGUAGE is required" && exit 1)
+	@test -n "$(DOCX)" || (echo "DOCX is required" && exit 1)
+	docker compose -f $(COMPOSE_FILE) run --rm django python manage.py mark_original \
+		--language $(LANGUAGE) --docx $(DOCX) \
+		$(if $(OUTPUT),--output $(OUTPUT),)
+
+mark_translation: ## Mark a translation DOCX (PK TRANSLATION_LANGUAGE TRANSLATION_DOCX [INCORPORATE])
+	@test -n "$(PK)" || (echo "PK is required" && exit 1)
+	@test -n "$(TRANSLATION_LANGUAGE)" || (echo "TRANSLATION_LANGUAGE is required" && exit 1)
+	@test -n "$(TRANSLATION_DOCX)" || (echo "TRANSLATION_DOCX is required" && exit 1)
+	docker compose -f $(COMPOSE_FILE) run --rm django python manage.py mark_translation $(PK) \
+		--language $(TRANSLATION_LANGUAGE) --docx $(TRANSLATION_DOCX) \
+		$(if $(INCORPORATE),--incorporate,)
+
+mark_article: ## Mark original and translation DOCXs (LANGUAGE DOCX TRANSLATION_LANGUAGE TRANSLATION_DOCX [INCORPORATE] [OUTPUT])
+	@test -n "$(LANGUAGE)" || (echo "LANGUAGE is required" && exit 1)
+	@test -n "$(DOCX)" || (echo "DOCX is required" && exit 1)
+	@test -n "$(TRANSLATION_LANGUAGE)" || (echo "TRANSLATION_LANGUAGE is required" && exit 1)
+	@test -n "$(TRANSLATION_DOCX)" || (echo "TRANSLATION_DOCX is required" && exit 1)
+	docker compose -f $(COMPOSE_FILE) run --rm django python manage.py mark_article \
+		--language $(LANGUAGE) --docx $(DOCX) \
+		--translation-language $(TRANSLATION_LANGUAGE) --translation-docx $(TRANSLATION_DOCX) \
+		$(if $(INCORPORATE),--incorporate,) \
+		$(if $(OUTPUT),--output $(OUTPUT),)
+
 dump_data: ## Dump database into timestamped .sql file
 	docker compose -f $(COMPOSE_FILE) exec postgres pg_dumpall -c -U debug > dump_$$(date +%d-%m-%Y"_"%H_%M_%S).sql
 

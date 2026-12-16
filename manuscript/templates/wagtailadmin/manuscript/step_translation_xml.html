@@ -1,0 +1,17 @@
+{% extends "wagtailadmin/manuscript/wizard_base.html" %}
+{% load i18n %}
+
+{% block wizard_editor %}
+    <section class="card">
+        <div class="card-header">
+            <h2>{% trans "XML da tradução" %}</h2>
+        </div>
+        <div class="card-body">
+            {% if translation_xml %}
+                <textarea readonly rows="16" class="form-control manuscript-xml-preview" aria-label="{% trans 'XML da tradução' %}">{{ translation_xml }}</textarea>
+            {% else %}
+                <p class="alert alert-info">{% trans "O XML da tradução aparece quando front, body e back estão marcados." %}</p>
+            {% endif %}
+        </div>
+    </section>
+{% endblock %}

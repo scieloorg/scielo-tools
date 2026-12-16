@@ -58,8 +58,8 @@ class WizardStepLabelTests(TestCase):
         self.assertIn(">Front<", content)
         self.assertIn(">Body<", content)
         self.assertIn(">Back<", content)
-        self.assertIn(">Validar<", content)
-        self.assertIn(">Pacote<", content)
+        self.assertIn(">Validate<", content)
+        self.assertIn(">Package<", content)
         self.assertEqual(content.count('class="manuscript-wizard__step-arrow"'), 4)
         self.assertNotIn(">Corpo</a>", content)
         self.assertNotIn(">Verso</a>", content)
@@ -82,7 +82,7 @@ class WizardStepLabelTests(TestCase):
         self.assertIn("Front source", editor)
         self.assertNotIn("Front editor", editor)
 
-    def test_portuguese_back_term_is_not_verso(self):
+    def test_portuguese_back_term_is_verso(self):
         with override("pt-br"):
             texts = [
                 str(ManuscriptStatus.BACK.label),
@@ -92,8 +92,8 @@ class WizardStepLabelTests(TestCase):
                 _("Back approved and XML assembled."),
             ]
         for text in texts:
-            self.assertNotIn("verso", text.lower())
-            self.assertIn("back", text.lower())
+            self.assertIn("verso", text.lower())
+            self.assertNotIn("back", text.lower())
 
     def test_front_step_i18n_includes_history_and_counts(self):
         response = self.client.get(
@@ -311,7 +311,7 @@ class WizardStepLabelTests(TestCase):
             reverse("manuscript_step_package", args=[self.manuscript.pk])
         )
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, "Pacote")
+        self.assertContains(response, ">Package<")
         self.assertContains(response, "Build SPS package")
         self.assertContains(response, 'name="include_pdf"')
         self.assertContains(response, 'type="checkbox"')
