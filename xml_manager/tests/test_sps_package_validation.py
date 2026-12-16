@@ -565,3 +565,27 @@ class RunSPSPackageValidationTests(TestCase):
         self.assertTrue(Document.objects.filter(pk=old_doc_pk).exists())
         self.assertEqual(self.validation.validation_document.pk, old_doc_pk)
         self.assertTrue(os.path.exists(self.validation.validation_document.file.path))
+
+    def test_validate_zip_still_runs_when_package_has_translation_figure(self):
+        buffer = io.BytesIO()
+        with zipfile.ZipFile(buffer, "w") as archive:
+            archive.writestr("article.xml", b"<article/>")
+            archive.writestr("chart-en.jpg", b"jpeg-bytes")
+        upload = SimpleUploadedFile(
+            "pkg-translation.zip",
+            buffer.getvalue(),
+            content_type="application/zip",
+        )
+        document = Document(title="pkg-translation.zip")
+        document.file.save("pkg-translation.zip", upload, save=True)
+        self.validation.package_document = document
+        self.validation.save(update_fields=["package_document"])
+        with patch(
+            "xml_manager.services.utils.validate_zip",
+            return_value=([], []),
+        ) as mocked:
+            run_sps_package_validation(self.validation.pk)
+        mocked.assert_called_once()
+        with zipfile.ZipFile(mocked.call_args.args[0]) as archive:
+            self.assertIn("chart-en.jpg", archive.namelist())
+            self.assertEqual(archive.read("chart-en.jpg"), b"jpeg-bytes")

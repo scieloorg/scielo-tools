@@ -279,7 +279,7 @@ msgstr "Admin settings"
 
 #: core_settings/templates/wagtailadmin/home.html:14
 msgid "Pesquisar por documentos, docx, imagens"
-msgstr "Pesquisar por documentos, docx, imagens"
+msgstr "Search documents, docx, images"
 
 #: core_settings/templates/wagtailadmin/home.html:46
 #, fuzzy
@@ -302,7 +302,7 @@ msgstr "Pag count"
 
 #: core_settings/wagtail_hooks.py:37
 msgid "Buscar"
-msgstr ""
+msgstr "Search"
 
 #: core_settings/wagtail_hooks.py:82
 msgid "Log out"
@@ -712,7 +712,7 @@ msgstr "Manuscripts"
 
 #: manuscript/wagtail_hooks.py
 msgid "Documentos"
-msgstr "Documentos"
+msgstr "Documents"
 
 msgid "%(total)s Manuscript <span class=\"w-sr-only\">created in %(site_name)s</span>"
 msgid_plural "%(total)s Manuscripts <span class=\"w-sr-only\">created in %(site_name)s</span>"
@@ -2142,3 +2142,158 @@ msgstr ""
 
 #~ msgid "Synchronizing journals from the API, please wait a moment..."
 #~ msgstr "Synchronizing journals from the API, please wait a moment..."
+
+msgid "Idiomas"
+msgstr "Languages"
+
+msgid "remover idioma do artigo original"
+msgstr "Remove language from the original article"
+
+msgid "Incorporação solicitada."
+msgstr "Incorporation requested."
+
+msgid "adicionar tradução ao artigo original"
+msgstr "Add translation to the original article"
+
+msgid "Remover tradução?"
+msgstr "Remove translation?"
+
+msgid "remover tradução"
+msgstr "Remove translation"
+
+msgid "Adicionar tradução"
+msgstr "Add translation"
+
+msgid "Arraste e solte documentos .docx nesta área. Cada ficheiro precisa de um idioma antes do envio."
+msgstr "Drop .docx documents in this area. Each file needs a language before upload."
+
+msgid "Idioma"
+msgstr "Language"
+
+msgid "Ou escolha no computador"
+msgstr "Or choose from your computer"
+
+msgid "XML da tradução"
+msgstr "Translation XML"
+
+msgid "O XML da tradução aparece quando front, body e back estão marcados."
+msgstr "The translation XML appears when front, body and back are marked."
+
+msgid "Escolha um exemplo. Cada um tem os seus documentos, para baixar ou para começar um documento."
+msgstr "Choose an example. Each one has its documents, to download or to start a document."
+
+msgid "Abrir exemplo"
+msgstr "Open example"
+
+msgid "Pacote com todos os arquivos"
+msgstr "Package with all files"
+
+msgid "Documentos deste exemplo"
+msgstr "Documents in this example"
+
+msgid "Criar documento"
+msgstr "Create document"
+
+msgid "Arraste e solte documentos .docx nesta área para enviar imediatamente."
+msgstr "Drop .docx documents in this area to upload immediately."
+
+msgid "Ir para a lista de documentos"
+msgstr "Go to the document list"
+
+msgid "Nenhum documento encontrado."
+msgstr "No documents found."
+
+msgid "%(count)d documento(s) enviado(s) para marcação."
+msgstr "%(count)d document(s) sent for marking."
+
+msgid "Envio em lote de documentos"
+msgstr "Bulk document upload"
+
+msgid "Escolha o idioma antes de enviar."
+msgstr "Choose the language before uploading."
+
+msgid "Falha no envio."
+msgstr "Upload failed."
+
+msgid "Tradução adicionada."
+msgstr "Translation added."
+
+msgid "Tradução incorporada."
+msgstr "Translation incorporated."
+
+msgid "Tradução retirada."
+msgstr "Translation withdrawn."
+
+msgid "Tradução removida."
+msgstr "Translation removed."
+
+msgid "Ativo"
+msgstr "Active"
+
+msgid "Documento “%(title)s” criado."
+msgstr "Document “%(title)s” created."
+
+msgid "Documento “%(title)s” remarcado."
+msgstr "Document “%(title)s” re-marked."
+
+msgid "Artigo completo"
+msgstr "Complete article"
+
+msgid "Artigo com erros na validação"
+msgstr "Article with validation errors"
+
+msgid "Tipos de referência"
+msgstr "Reference types"
+
+msgid "Inclusão manual"
+msgstr "Manual entry"
+
+msgid "Equações, tabelas e imagens"
+msgstr "Equations, tables and images"
+
+msgid "DOCX fonte"
+msgstr "Source DOCX"
+
+msgid "Gabarito XML SPS"
+msgstr "SPS XML reference"
+
+msgid "Gabarito pacote SPS"
+msgstr "SPS package reference"
+
+msgid "Texto do front"
+msgstr "Front text"
+
+msgid "Texto do body"
+msgstr "Body text"
+
+msgid "Texto das referências"
+msgstr "References text"
+
+msgid "Figura %(number)s"
+msgstr "Figure %(number)s"
+
+msgid "Exemplo %(number)s"
+msgstr "Example %(number)s"
+
+msgid "Exemplos de marcação"
+msgstr "Marking examples"
+
+msgid "Marca o artigo inteiro, revê o que o modelo deixou em aberto e gera o pacote SPS. O XML e o zip SPS são o gabarito sem CRITICAL, ERROR ou WARNING."
+msgstr "Marks the whole article, reviews what the model left open and builds the SPS package. The XML and the SPS zip are the reference without CRITICAL, ERROR or WARNING."
+
+msgid "O mesmo artigo com uma falha plantada: sem a data Accepted. O XML e o zip SPS são o gabarito depois de corrigir essa falha."
+msgstr "The same article with a planted failure: without the Accepted date. The XML and the SPS zip are the reference after that failure is fixed."
+
+msgid "Duzentas referências fictícias, em dezesseis tipos SPS e oito estilos: Vancouver, APA, MLA, ABNT, Chicago, IEEE, Harvard e ISO 690. O XML e o zip SPS são o gabarito com o publication-type de cada uma."
+msgstr "Two hundred fictional references, in sixteen SPS types and eight styles: Vancouver, APA, MLA, ABNT, Chicago, IEEE, Harvard and ISO 690. The XML and the SPS zip are the reference with the publication-type of each one."
+
+msgid "Sem DOCX. Front, body e referências vêm dos arquivos de texto. As cinco figuras são as mesmas do artigo completo. O XML e o zip SPS são o gabarito sem CRITICAL, ERROR ou WARNING."
+msgstr "No DOCX. Front, body and references come from text files. The five figures are the same as the complete article. The XML and the SPS zip are the reference without CRITICAL, ERROR or WARNING."
+
+msgid "DOCX com cinco equações tipográficas, quatro tabelas densas e quatro figuras, para treinar a marcação de conteúdo complexo. O XML e o zip SPS são o gabarito sem CRITICAL, ERROR ou WARNING."
+msgstr "DOCX with five typographic equations, four dense tables and four figures, to practice marking complex content. The XML and the SPS zip are the reference without CRITICAL, ERROR or WARNING."
+
+msgid "%(total)s Documento <span class=\"w-sr-only\">criado em %(site_name)s</span>"
+msgid_plural "%(total)s Documentos <span class=\"w-sr-only\">criados em %(site_name)s</span>"
+msgstr[0] "%(total)s Document <span class=\"w-sr-only\">created in %(site_name)s</span>"
+msgstr[1] "%(total)s Documents <span class=\"w-sr-only\">created in %(site_name)s</span>"

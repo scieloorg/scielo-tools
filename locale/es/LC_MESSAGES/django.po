@@ -129,16 +129,12 @@ msgid "Creator"
 msgstr "Creador"
 
 #: body/models.py:34 manuscript/models.py:56
-#, fuzzy
-#| msgid "DOCX Body"
 msgid "Body"
-msgstr "Cuerpo de DOCX"
+msgstr "Cuerpo"
 
 #: body/models.py:35
-#, fuzzy
-#| msgid "DOCX Bodies"
 msgid "Bodies"
-msgstr "Cuerpos de DOCX"
+msgstr "Cuerpos"
 
 #: core/celery_wagtail.py:37
 msgid "Run"
@@ -284,7 +280,7 @@ msgstr "Configuración de administración"
 
 #: core_settings/templates/wagtailadmin/home.html:14
 msgid "Pesquisar por documentos, docx, imagens"
-msgstr "Pesquisar por documentos, docx, imagens"
+msgstr "Buscar documentos, docx, imágenes"
 
 #: core_settings/templates/wagtailadmin/home.html:46
 #, fuzzy
@@ -301,27 +297,23 @@ msgstr ""
 #: core_settings/templates/wagtailadmin/home/account_summary.html:9
 #: core_settings/wagtail_hooks.py:72
 msgid "Account"
-msgstr ""
+msgstr "Cuenta"
 
 #: core_settings/wagtail_hooks.py:37
 msgid "Buscar"
-msgstr ""
+msgstr "Buscar"
 
 #: core_settings/wagtail_hooks.py:82
 msgid "Log out"
-msgstr ""
+msgstr "Cerrar sesión"
 
 #: front/models.py:36 manuscript/models.py:55
-#, fuzzy
-#| msgid "crontab"
 msgid "Front"
-msgstr "crontab"
+msgstr "Frente"
 
 #: front/models.py:37
-#, fuzzy
-#| msgid "crontabs"
 msgid "Fronts"
-msgstr "crontabs"
+msgstr "Frentes"
 
 #: manuscript/forms.py:21 reference/create_forms.py:31
 msgid "Only .docx files are accepted."
@@ -374,31 +366,31 @@ msgstr "DOI"
 
 #: manuscript/i18n.py:7
 msgid "Authors"
-msgstr ""
+msgstr "Autores"
 
 #: manuscript/i18n.py:8
 msgid "Add author"
-msgstr ""
+msgstr "Agregar autor"
 
 #: manuscript/i18n.py:9
 msgid "Abstracts"
-msgstr ""
+msgstr "Resúmenes"
 
 #: manuscript/i18n.py:10
 msgid "Add abstract"
-msgstr ""
+msgstr "Agregar resumen"
 
 #: manuscript/i18n.py:11
 msgid "Abstract"
-msgstr ""
+msgstr "Resumen"
 
 #: manuscript/i18n.py:12
 msgid "Keywords"
-msgstr ""
+msgstr "Palabras clave"
 
 #: manuscript/i18n.py:13
 msgid "Add keyword group"
-msgstr ""
+msgstr "Agregar grupo de palabras clave"
 
 #: manuscript/i18n.py:14
 #, fuzzy
@@ -408,7 +400,7 @@ msgstr "Título anterior"
 
 #: manuscript/i18n.py:15
 msgid "Keywords (comma separated)"
-msgstr ""
+msgstr "Palabras clave (separadas por comas)"
 
 #: manuscript/i18n.py:16
 msgid "History"
@@ -464,7 +456,7 @@ msgstr "Ecuaciones"
 
 #: manuscript/i18n.py:30
 msgid "Surname"
-msgstr ""
+msgstr "Apellido"
 
 #: manuscript/i18n.py:17
 #, fuzzy
@@ -518,19 +510,19 @@ msgstr "Documento estructurado"
 
 #: manuscript/i18n.py:27
 msgid "Re-mark"
-msgstr ""
+msgstr "Volver a marcar"
 
 #: manuscript/i18n.py:28
 msgid "Remove"
-msgstr ""
+msgstr "Quitar"
 
 #: manuscript/i18n.py:29
 msgid "Save references before re-marking individual items"
-msgstr ""
+msgstr "Guarde las referencias antes de volver a marcar elementos individuales"
 
 #: manuscript/i18n.py:30
 msgid "Re-mark failed"
-msgstr ""
+msgstr "No se pudo volver a marcar"
 
 #: manuscript/i18n.py:31
 #, fuzzy
@@ -540,11 +532,11 @@ msgstr "Referencia lista"
 
 #: manuscript/i18n.py:32
 msgid "Front draft saved"
-msgstr ""
+msgstr "Borrador del front guardado"
 
 #: manuscript/i18n.py:33
 msgid "Body draft saved"
-msgstr ""
+msgstr "Borrador del body guardado"
 
 #: manuscript/i18n.py:34
 #, fuzzy
@@ -554,7 +546,7 @@ msgstr "Referencia lista"
 
 #: manuscript/i18n.py:35
 msgid "Save failed"
-msgstr ""
+msgstr "No se pudo guardar"
 
 #: manuscript/i18n.py:36
 #, fuzzy
@@ -625,7 +617,7 @@ msgstr ""
 
 #: manuscript/models.py:57
 msgid "Back"
-msgstr ""
+msgstr "Posterior"
 
 #: manuscript/models.py:58
 #, fuzzy
@@ -717,7 +709,7 @@ msgstr "Estado de referencia"
 #: manuscript/templates/wagtailadmin/manuscript/step_package.html:7
 #: manuscript/templates/wagtailadmin/manuscript/step_validate.html:7
 msgid "Assembled XML"
-msgstr ""
+msgstr "XML ensamblado"
 
 #: manuscript/models.py:115
 msgid "SPS package"
@@ -775,6 +767,7 @@ msgid "%(total)s Manuscript <span class=\"w-sr-only\">created in %(site_name)s</
 msgid_plural "%(total)s Manuscripts <span class=\"w-sr-only\">created in %(site_name)s</span>"
 msgstr[0] "%(total)s documento <span class=\"w-sr-only\">creado en %(site_name)s</span>"
 msgstr[1] "%(total)s documentos <span class=\"w-sr-only\">creados en %(site_name)s</span>"
+msgstr[2] "%(total)s documentos <span class=\"w-sr-only\">creados en %(site_name)s</span>"
 
 #: manuscript/models.py:195
 #, fuzzy
@@ -943,7 +936,7 @@ msgstr ""
 #: manuscript/templates/wagtailadmin/manuscript/create.html:10
 #: manuscript/templates/wagtailadmin/manuscript/create.html:17
 msgid "Create manuscript"
-msgstr ""
+msgstr "Crear documento"
 
 #: manuscript/templates/wagtailadmin/manuscript/step_back.html:23
 #, fuzzy
@@ -982,19 +975,19 @@ msgstr "Sin referencia"
 #: manuscript/templates/wagtailadmin/manuscript/step_body.html:45
 #: manuscript/templates/wagtailadmin/manuscript/step_front.html:99
 msgid "Save draft"
-msgstr ""
+msgstr "Guardar borrador"
 
 #: manuscript/templates/wagtailadmin/manuscript/step_back.html:58
 msgid "Back to body"
-msgstr ""
+msgstr "Volver al body"
 
 #: manuscript/templates/wagtailadmin/manuscript/step_back.html:59
 msgid "Approve and validate"
-msgstr ""
+msgstr "Aprobar y validar"
 
 #: manuscript/templates/wagtailadmin/manuscript/step_body.html:22
 msgid "Body source"
-msgstr ""
+msgstr "Fuente del body"
 
 #: manuscript/templates/wagtailadmin/manuscript/step_body.html:30
 #, fuzzy
@@ -1004,21 +997,21 @@ msgstr "Marcado"
 
 #: manuscript/templates/wagtailadmin/manuscript/step_body.html:40
 msgid "Body editor"
-msgstr ""
+msgstr "Editor del body"
 
 #: manuscript/templates/wagtailadmin/manuscript/step_body.html:56
 msgid "Back to front"
-msgstr ""
+msgstr "Volver al front"
 
 #: manuscript/templates/wagtailadmin/manuscript/step_body.html:57
 #: manuscript/templates/wagtailadmin/manuscript/step_front.html:110
 msgid "Approve and continue"
-msgstr ""
+msgstr "Aprobar y continuar"
 
 #: manuscript/templates/wagtailadmin/manuscript/step_front.html:22
 #: manuscript/templates/wagtailadmin/manuscript/step_front.html:27
 msgid "Front source"
-msgstr ""
+msgstr "Fuente del front"
 
 #: manuscript/templates/wagtailadmin/manuscript/step_front.html:29
 msgid "Marked text"
@@ -1063,7 +1056,7 @@ msgstr "No hay estadísticas de etiquetas disponibles."
 #: manuscript/templates/wagtailadmin/manuscript/step_front.html:37
 #: manuscript/templates/wagtailadmin/manuscript/step_front.html:114
 msgid "Mark front"
-msgstr ""
+msgstr "Marcar front"
 
 #: manuscript/templates/wagtailadmin/manuscript/step_front.html:46
 msgid "Save marked text"
@@ -1071,17 +1064,17 @@ msgstr "Guardar texto marcado"
 
 #: manuscript/templates/wagtailadmin/manuscript/step_front.html:94
 msgid "Front editor"
-msgstr ""
+msgstr "Editor del front"
 
 #: manuscript/templates/wagtailadmin/manuscript/step_package.html:11
 #: manuscript/templates/wagtailadmin/manuscript/step_validate.html:11
 msgid "Open article preview"
-msgstr ""
+msgstr "Abrir previsualización del artículo"
 
 #: manuscript/templates/wagtailadmin/manuscript/step_package.html:14
 #: manuscript/templates/wagtailadmin/manuscript/step_validate.html:14
 msgid "Approve the back step to assemble XML."
-msgstr ""
+msgstr "Apruebe el paso back para ensamblar el XML."
 
 #: manuscript/templates/wagtailadmin/manuscript/step_package.html:28
 msgid "Build SPS package"
@@ -1099,7 +1092,7 @@ msgstr "Nivel de publicación"
 
 #: manuscript/templates/wagtailadmin/manuscript/step_package.html:44
 msgid "Send to SciELO (stub)"
-msgstr ""
+msgstr "Enviar a SciELO (simulacro)"
 
 #: manuscript/templates/wagtailadmin/manuscript/step_package.html:46
 msgid ""
@@ -1118,19 +1111,19 @@ msgstr "Guardar XML ensamblado"
 
 #: manuscript/templates/wagtailadmin/manuscript/step_validate.html:34
 msgid "Validate SPS package"
-msgstr ""
+msgstr "Validar paquete SPS"
 
 #: manuscript/templates/wagtailadmin/manuscript/step_validate.html:46
 msgid "Download validation CSV"
-msgstr ""
+msgstr "Descargar CSV de validación"
 
 #: manuscript/templates/wagtailadmin/manuscript/step_validate.html:49
 msgid "Download exceptions JSON"
-msgstr ""
+msgstr "Descargar JSON de excepciones"
 
 #: manuscript/templates/wagtailadmin/manuscript/step_validate.html:71
 msgid "Go to step"
-msgstr ""
+msgstr "Ir al paso"
 
 #: manuscript/templates/wagtailadmin/manuscript/step_validate.html:82
 #, fuzzy
@@ -1140,12 +1133,12 @@ msgstr "Archivo de Validación"
 
 #: manuscript/templates/wagtailadmin/manuscript/wizard_base.html:51
 msgid "Marking steps"
-msgstr ""
+msgstr "Pasos de marcación"
 
 #: manuscript/templates/wagtailadmin/manuscript/wizard_base.html:75
 #: manuscript/templates/wagtailadmin/manuscript/wizard_base.html:84
 msgid "Preview"
-msgstr ""
+msgstr "Previsualización"
 
 #: manuscript/views.py:118
 msgid "Front source saved."
@@ -1418,11 +1411,6 @@ msgstr ""
 #: xml_manager/wagtail_hooks.py:146
 msgid "Revalidar"
 msgstr ""
-
-#, fuzzy
-#~| msgid "Validation File"
-#~ msgid "Validate"
-#~ msgstr "Archivo de Validación"
 
 #~ msgid "by"
 #~ msgstr "por"
@@ -2211,3 +2199,192 @@ msgstr ""
 
 #~ msgid "Synchronizing journals from the API, please wait a moment..."
 #~ msgstr "Sincronizando revistas desde la API, espera unos momentos..."
+
+msgid "Idiomas"
+msgstr "Idiomas"
+
+msgid "remover idioma do artigo original"
+msgstr "Quitar el idioma del artículo original"
+
+msgid "Incorporação solicitada."
+msgstr "Incorporación solicitada."
+
+msgid "adicionar tradução ao artigo original"
+msgstr "Agregar la traducción al artículo original"
+
+msgid "Remover tradução?"
+msgstr "¿Quitar la traducción?"
+
+msgid "remover tradução"
+msgstr "Quitar traducción"
+
+msgid "Adicionar tradução"
+msgstr "Agregar traducción"
+
+msgid "Arraste e solte documentos .docx nesta área. Cada ficheiro precisa de um idioma antes do envio."
+msgstr "Arrastre y suelte documentos .docx en esta área. Cada archivo necesita un idioma antes del envío."
+
+msgid "Idioma"
+msgstr "Idioma"
+
+msgid "Ou escolha no computador"
+msgstr "O elija en la computadora"
+
+msgid "XML da tradução"
+msgstr "XML de la traducción"
+
+msgid "O XML da tradução aparece quando front, body e back estão marcados."
+msgstr "El XML de la traducción aparece cuando front, body y back están marcados."
+
+msgid "Escolha um exemplo. Cada um tem os seus documentos, para baixar ou para começar um documento."
+msgstr "Elija un ejemplo. Cada uno tiene sus documentos, para descargar o para empezar un documento."
+
+msgid "Abrir exemplo"
+msgstr "Abrir ejemplo"
+
+msgid "Pacote com todos os arquivos"
+msgstr "Paquete con todos los archivos"
+
+msgid "Documentos deste exemplo"
+msgstr "Documentos de este ejemplo"
+
+msgid "Criar documento"
+msgstr "Crear documento"
+
+msgid "Arraste e solte documentos .docx nesta área para enviar imediatamente."
+msgstr "Arrastre y suelte documentos .docx en esta área para enviarlos de inmediato."
+
+msgid "Ir para a lista de documentos"
+msgstr "Ir a la lista de documentos"
+
+msgid "Nenhum documento encontrado."
+msgstr "No se encontró ningún documento."
+
+msgid "%(count)d documento(s) enviado(s) para marcação."
+msgstr "%(count)d documento(s) enviado(s) para marcación."
+
+msgid "Envio em lote de documentos"
+msgstr "Envío por lotes de documentos"
+
+msgid "Escolha o idioma antes de enviar."
+msgstr "Elija el idioma antes de enviar."
+
+msgid "Falha no envio."
+msgstr "Falló el envío."
+
+msgid "Tradução adicionada."
+msgstr "Traducción agregada."
+
+msgid "Tradução incorporada."
+msgstr "Traducción incorporada."
+
+msgid "Tradução retirada."
+msgstr "Traducción retirada."
+
+msgid "Tradução removida."
+msgstr "Traducción eliminada."
+
+msgid "Ativo"
+msgstr "Activo"
+
+msgid "Documento “%(title)s” criado."
+msgstr "Documento “%(title)s” creado."
+
+msgid "Documento “%(title)s” remarcado."
+msgstr "Documento “%(title)s” vuelto a marcar."
+
+msgid "Artigo completo"
+msgstr "Artículo completo"
+
+msgid "Artigo com erros na validação"
+msgstr "Artículo con errores de validación"
+
+msgid "Tipos de referência"
+msgstr "Tipos de referencia"
+
+msgid "Inclusão manual"
+msgstr "Inclusión manual"
+
+msgid "Equações, tabelas e imagens"
+msgstr "Ecuaciones, tablas e imágenes"
+
+msgid "DOCX fonte"
+msgstr "DOCX fuente"
+
+msgid "Gabarito XML SPS"
+msgstr "Referencia XML SPS"
+
+msgid "Gabarito pacote SPS"
+msgstr "Referencia del paquete SPS"
+
+msgid "Texto do front"
+msgstr "Texto del front"
+
+msgid "Texto do body"
+msgstr "Texto del body"
+
+msgid "Texto das referências"
+msgstr "Texto de las referencias"
+
+msgid "Figura %(number)s"
+msgstr "Figura %(number)s"
+
+msgid "Exemplo %(number)s"
+msgstr "Ejemplo %(number)s"
+
+msgid "Exemplos de marcação"
+msgstr "Ejemplos de marcación"
+
+msgid "Marca o artigo inteiro, revê o que o modelo deixou em aberto e gera o pacote SPS. O XML e o zip SPS são o gabarito sem CRITICAL, ERROR ou WARNING."
+msgstr "Marca el artículo completo, revisa lo que el modelo dejó abierto y genera el paquete SPS. El XML y el zip SPS son la referencia sin CRITICAL, ERROR o WARNING."
+
+msgid "O mesmo artigo com uma falha plantada: sem a data Accepted. O XML e o zip SPS são o gabarito depois de corrigir essa falha."
+msgstr "El mismo artículo con una falla plantada: sin la fecha Accepted. El XML y el zip SPS son la referencia después de corregir esa falla."
+
+msgid "Duzentas referências fictícias, em dezesseis tipos SPS e oito estilos: Vancouver, APA, MLA, ABNT, Chicago, IEEE, Harvard e ISO 690. O XML e o zip SPS são o gabarito com o publication-type de cada uma."
+msgstr "Doscientas referencias ficticias, en dieciséis tipos SPS y ocho estilos: Vancouver, APA, MLA, ABNT, Chicago, IEEE, Harvard e ISO 690. El XML y el zip SPS son la referencia con el publication-type de cada una."
+
+msgid "Sem DOCX. Front, body e referências vêm dos arquivos de texto. As cinco figuras são as mesmas do artigo completo. O XML e o zip SPS são o gabarito sem CRITICAL, ERROR ou WARNING."
+msgstr "Sin DOCX. Front, body y referencias vienen de los archivos de texto. Las cinco figuras son las mismas del artículo completo. El XML y el zip SPS son la referencia sin CRITICAL, ERROR o WARNING."
+
+msgid "DOCX com cinco equações tipográficas, quatro tabelas densas e quatro figuras, para treinar a marcação de conteúdo complexo. O XML e o zip SPS são o gabarito sem CRITICAL, ERROR ou WARNING."
+msgstr "DOCX con cinco ecuaciones tipográficas, cuatro tablas densas y cuatro figuras, para practicar la marcación de contenido complejo. El XML y el zip SPS son la referencia sin CRITICAL, ERROR o WARNING."
+
+msgid "Preview format"
+msgstr "Formato de la previsualización"
+
+msgid "HTML preview"
+msgstr "Previsualización HTML"
+
+msgid "PDF preview"
+msgstr "Previsualización PDF"
+
+msgid "PDF is not ready."
+msgstr "El PDF todavía no está listo."
+
+msgid "Expand preview"
+msgstr "Ampliar previsualización"
+
+msgid "Collapse preview"
+msgstr "Contraer previsualización"
+
+msgid "Show preview"
+msgstr "Mostrar previsualización"
+
+msgid "Open in new tab"
+msgstr "Abrir en una pestaña nueva"
+
+msgid "Close"
+msgstr "Cerrar"
+
+msgid "Validate"
+msgstr "Validar"
+
+msgid "Package"
+msgstr "Paquete"
+
+msgid "%(total)s Documento <span class=\"w-sr-only\">criado em %(site_name)s</span>"
+msgid_plural "%(total)s Documentos <span class=\"w-sr-only\">criados em %(site_name)s</span>"
+msgstr[0] "%(total)s documento <span class=\"w-sr-only\">creado en %(site_name)s</span>"
+msgstr[1] "%(total)s documentos <span class=\"w-sr-only\">creados en %(site_name)s</span>"
+msgstr[2] "%(total)s documentos <span class=\"w-sr-only\">creados en %(site_name)s</span>"

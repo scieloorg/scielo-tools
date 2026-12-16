@@ -767,3 +767,95 @@ class MarkingStatusViewTests(TestCase):
         self.assertContains(response, 'data-marking-part="front"')
         self.assertContains(response, "manuscript-wizard__step-meter")
         self.assertNotContains(response, "manuscript-marking-overlay")
+
+
+class TranslationQueueTests(TestCase):
+    def setUp(self):
+        self.user = get_user_model().objects.create_user(
+            username="editor", password="secret"
+        )
+        self.original = Manuscript.objects.create(
+            title="Original",
+            creator=self.user,
+            language="pt",
+            assembled_xml="<article/>",
+        )
+        self.translation = Manuscript.objects.create(
+            title="English",
+            creator=self.user,
+            role="translation",
+            source_manuscript=self.original,
+            language="en",
+            incorporation_status="draft",
+            subarticle_id="S1",
+            incorporate_requested=True,
+            front_source_text="Hello front",
+            body_source_text="Hello body",
+            references_source_text="Smith J. Nature. 2024.",
+            front_marked_xml="<front><article-meta><title-group>"
+            "<article-title>English</article-title></title-group></article-meta></front>",
+            body_marked_xml="<body><p>The body.</p></body>",
+        )
+        from manuscript.models import ManuscriptReference
+
+        ManuscriptReference.objects.create(
+            manuscript=self.translation,
+            mixed_citation="Smith J. Nature. 2024.",
+            marked={"reftype": "journal", "source": "Nature"},
+            marked_xml=(
+                '<element-citation publication-type="journal">'
+                "<source>Nature</source>"
+                "</element-citation>"
+            ),
+            sort_order=0,
+        )
+
+    def _async_result(self):
+        result = MagicMock()
+        result.id = "task-1"
+        return result
+
+    @patch("front.tasks.mark_front_text.apply_async")
+    @patch("body.tasks.mark_body_text.apply_async")
+    @patch("reference.tasks.mark_reference_texts_task.apply_async")
+    def test_enqueue_translation_uses_the_existing_queue(
+        self, mock_back, mock_body, mock_front
+    ):
+        mock_back.return_value = self._async_result()
+        mock_front.return_value = self._async_result()
+        mock_body.return_value = self._async_result()
+        enqueue_manuscript_marking(self.translation, user=self.user)
+        mock_back.assert_called()
+        self.assertEqual(
+            mock_back.call_args.kwargs["kwargs"]["texts"],
+            ["Smith J. Nature. 2024."],
+        )
+        self.assertIn("persist_back_result", str(mock_back.call_args.kwargs["link"]))
+        self.translation.marking_runs.filter(part="front").update(
+            status="idle", task_id=""
+        )
+        enqueue_front(self.translation, user=self.user)
+        self.assertEqual(
+            mock_front.call_args.kwargs["kwargs"]["language"],
+            "en",
+        )
+        self.assertIn("persist_front_result", str(mock_front.call_args.kwargs["link"]))
+        self.original.refresh_from_db()
+        self.assertNotIn("sub-article", self.original.assembled_xml)
+
+    @patch("manuscript.tasks.generate_manuscript_html_task.apply_async")
+    @patch("manuscript.tasks.generate_manuscript_pdf_task.apply_async")
+    @patch("manuscript.tasks.run_manuscript_validation_task.apply_async")
+    def test_post_marking_does_not_incorporate(
+        self, mock_validate, mock_pdf, mock_html
+    ):
+        from manuscript.services.marking_jobs import enqueue_post_marking_tasks
+
+        for mock in (mock_validate, mock_pdf, mock_html):
+            mock.return_value = self._async_result()
+        enqueue_post_marking_tasks(self.translation, user=self.user)
+        self.translation.refresh_from_db()
+        self.original.refresh_from_db()
+        self.assertTrue(self.translation.incorporate_requested)
+        self.assertEqual(self.translation.incorporation_status, "draft")
+        self.assertNotIn("sub-article", self.original.assembled_xml)
