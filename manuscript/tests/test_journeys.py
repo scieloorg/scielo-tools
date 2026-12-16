@@ -48,24 +48,24 @@ class JourneyMenuTests(TestCase):
         )
         self.assertEqual(
             child_labels,
-            ["Exemplo 1", "Exemplo 2", "Exemplo 3", "Exemplo 4", "Exemplo 5"],
+            ["Example 1", "Example 2", "Example 3", "Example 4", "Example 5"],
         )
-        self.assertEqual(journeys["_args"][0]["label"], "Exemplos de marcação")
+        self.assertEqual(journeys["_args"][0]["label"], "Marking examples")
         self.assertEqual(main_names[-1], "journeys")
         self.assertGreater(main_names.index("journeys"), main_names.index("documents"))
 
     def test_index_lists_journeys_without_create_button(self):
         response = self.client.get(reverse("manuscript_journeys"))
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, "Exemplo 1")
-        self.assertContains(response, "Exemplo 5")
-        self.assertContains(response, "Artigo completo")
-        self.assertContains(response, "Artigo com erros na validação")
-        self.assertContains(response, "sem a data Accepted")
+        self.assertContains(response, "Example 1")
+        self.assertContains(response, "Example 5")
+        self.assertContains(response, "Complete article")
+        self.assertContains(response, "Article with validation errors")
+        self.assertContains(response, "without the Accepted date")
         self.assertNotContains(response, "três falhas plantadas")
         self.assertNotContains(response, "figura 3 sem legenda")
-        self.assertContains(response, "Equações, tabelas e imagens")
-        self.assertContains(response, "Abrir exemplo")
+        self.assertContains(response, "Equations, tables and images")
+        self.assertContains(response, "Open example")
         self.assertNotContains(response, "Criar manuscrito")
         self.assertContains(
             response, reverse("manuscript_journey_detail", args=["complete"])
@@ -79,20 +79,20 @@ class JourneyMenuTests(TestCase):
             reverse("manuscript_journey_detail", args=["complete"])
         )
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, "Exemplo 1")
-        self.assertContains(response, "Artigo completo")
+        self.assertContains(response, "Example 1")
+        self.assertContains(response, "Complete article")
         self.assertContains(response, "ric-9999-0001-without-erro.docx")
         self.assertContains(response, "ric-9999-0001-without-erro.xml")
         self.assertContains(response, "ric-9999-0001-without-erro-sps.zip")
-        self.assertContains(response, "Gabarito XML SPS")
-        self.assertContains(response, "Gabarito pacote SPS")
+        self.assertContains(response, "SPS XML reference")
+        self.assertContains(response, "SPS package reference")
         self.assertContains(
             response,
             "imagens/ric-9999-0001-without-erro-gf01.png",
         )
-        self.assertContains(response, "Documentos deste exemplo")
+        self.assertContains(response, "Documents in this example")
         self.assertContains(response, "ric-9999-0001-without-erro.zip")
-        self.assertContains(response, "Pacote com todos os arquivos")
+        self.assertContains(response, "Package with all files")
         self.assertContains(
             response, reverse("manuscript_journey_zip", args=["complete"])
         )
@@ -106,25 +106,25 @@ class JourneyMenuTests(TestCase):
             reverse("manuscript_journey_detail", args=["complex"])
         )
         self.assertEqual(complex_page.status_code, 200)
-        self.assertContains(complex_page, "Exemplo 5")
-        self.assertContains(complex_page, "Equações, tabelas e imagens")
+        self.assertContains(complex_page, "Example 5")
+        self.assertContains(complex_page, "Equations, tables and images")
         self.assertContains(
             complex_page,
-            "DOCX com cinco equações tipográficas, quatro tabelas densas e "
-            "quatro figuras, para treinar a marcação de conteúdo complexo.",
+            "DOCX with five typographic equations, four dense tables and "
+            "four figures, to practice marking complex content.",
         )
         self.assertContains(complex_page, "ric-9999-0001-complexo.docx")
         self.assertContains(complex_page, "ric-9999-0001-complexo.xml")
         self.assertContains(complex_page, "ric-9999-0001-complexo-sps.zip")
-        self.assertContains(complex_page, "Gabarito XML SPS")
+        self.assertContains(complex_page, "SPS XML reference")
         self.assertContains(complex_page, "ric-9999-0001-complexo.zip")
         self.assertContains(complex_page, "imagens/ric-9999-0001-complexo-gf01.png")
         self.assertNotContains(complex_page, "ric-9999-0001-without-erro.docx")
         self.assertNotContains(complex_page, "Criar manuscrito")
         html = complex_page.content.decode()
         summary_at = html.index(
-            "DOCX com cinco equações tipográficas, quatro tabelas densas e "
-            "quatro figuras, para treinar a marcação de conteúdo complexo."
+            "DOCX with five typographic equations, four dense tables and "
+            "four figures, to practice marking complex content."
         )
         zip_at = html.index("ric-9999-0001-complexo.zip")
         self.assertLess(summary_at, zip_at)
@@ -177,8 +177,8 @@ class JourneyMenuTests(TestCase):
         )
         self.assertContains(findings, "ric-9999-0001-with-erro.xml")
         self.assertContains(findings, "ric-9999-0001-with-erro-sps.zip")
-        self.assertContains(findings, "Artigo com erros na validação")
-        self.assertContains(findings, "sem a data Accepted")
+        self.assertContains(findings, "Article with validation errors")
+        self.assertContains(findings, "without the Accepted date")
         self.assertNotContains(findings, "três falhas plantadas")
         self.assertNotContains(findings, "figura 3 sem legenda")
         self.assertNotContains(findings, "referência 17")

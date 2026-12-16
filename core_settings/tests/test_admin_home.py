@@ -24,10 +24,10 @@ class AdminHomeTests(TestCase):
         self.assertNotContains(response, "editor guide")
         self.assertContains(response, "Account")
         self.assertContains(response, '"name": "search-home"')
-        self.assertContains(response, '"label": "Buscar"')
+        self.assertContains(response, '"label": "Search"')
         self.assertContains(
             response,
-            'placeholder="Pesquisar por documentos, docx, imagens"',
+            'placeholder="Search documents, docx, images"',
         )
         self.assertContains(
             response,
@@ -55,10 +55,12 @@ class AdminHomeTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertNotContains(response, "icon-doc-empty")
         self.assertContains(response, "icon-manuscript")
-        self.assertContains(response, "0 Documentos")
-        self.assertContains(
-            response, reverse("wagtailsnippets_manuscript_manuscript:list")
+        list_url = reverse("wagtailsnippets_manuscript_manuscript:list")
+        self.assertRegex(
+            response.content.decode(),
+            rf'{re.escape(list_url)}">\s*0 Documents <span class="w-sr-only">created in',
         )
+        self.assertContains(response, list_url)
         self.assertContains(response, "icon-image")
         self.assertContains(response, "icon-doc-full")
         self.assertContains(response, "Images")
@@ -73,8 +75,16 @@ class AdminHomeTests(TestCase):
         Manuscript.objects.create(title="Second")
         response = self.client.get(reverse("wagtailadmin_home"))
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, "2 Documentos")
-        self.assertNotContains(response, "0 Documentos")
+        list_url = reverse("wagtailsnippets_manuscript_manuscript:list")
+        html = response.content.decode()
+        self.assertRegex(
+            html,
+            rf'{re.escape(list_url)}">\s*2 Documents <span class="w-sr-only">created in',
+        )
+        self.assertNotRegex(
+            html,
+            rf'{re.escape(list_url)}">\s*0 Documents <span class="w-sr-only">created in',
+        )
 
     def test_home_hides_pages_snippets_and_references_menu_items(self):
         user = User.objects.create_superuser(
@@ -161,13 +171,13 @@ class AdminHomeTests(TestCase):
             for item in payload["modules"][2]["_args"][0]
             if item["_args"][0]["name"] == "manuscript"
         )
-        self.assertEqual(manuscript["_args"][0]["label"], "Documentos")
+        self.assertEqual(manuscript["_args"][0]["label"], "Documents")
         journeys = next(
             item
             for item in payload["modules"][2]["_args"][0]
             if item["_args"][0]["name"] == "journeys"
         )
-        self.assertEqual(journeys["_args"][0]["label"], "Exemplos de marcação")
+        self.assertEqual(journeys["_args"][0]["label"], "Marking examples")
 
     @override_settings(WEBAPP_VERSION="v0.0.3")
     def test_home_account_summary_shows_webapp_version_link(self):
@@ -215,5 +225,13 @@ class AdminHomeTests(TestCase):
         self.client.force_login(owner)
         response = self.client.get(reverse("wagtailadmin_home"))
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, "1 Documento")
-        self.assertNotContains(response, "2 Documentos")
+        list_url = reverse("wagtailsnippets_manuscript_manuscript:list")
+        html = response.content.decode()
+        self.assertRegex(
+            html,
+            rf'{re.escape(list_url)}">\s*1 Document <span class="w-sr-only">created in',
+        )
+        self.assertNotRegex(
+            html,
+            rf'{re.escape(list_url)}">\s*2 Documents <span class="w-sr-only">created in',
+        )

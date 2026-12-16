@@ -322,6 +322,17 @@ def manuscripts_for_user(user):
     return queryset.filter(creator=user)
 
 
+def manuscripts_editable_for_user(user):
+    originals = manuscripts_for_user(user)
+    return Manuscript.objects.select_related("source_manuscript").filter(
+        models.Q(pk__in=originals.values("pk"))
+        | models.Q(
+            role=ManuscriptRole.TRANSLATION,
+            source_manuscript__in=originals,
+        )
+    )
+
+
 class ManuscriptFigureFile(Orderable):
     manuscript = ParentalKey(
         Manuscript,
