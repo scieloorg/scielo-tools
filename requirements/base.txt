@@ -18,7 +18,7 @@ Pillow==13.0.0
 # Wagtail
 # ------------------------------------------------------------------------------
 wagtail==8.0
-wagtail-modeladmin==2.4.0
+wagtail-modeladmin==2.5.0
 wagtail-json-widget==0.0.9
 
 # Packtools (SPS package validation)
