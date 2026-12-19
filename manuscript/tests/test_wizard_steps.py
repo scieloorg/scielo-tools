@@ -1223,6 +1223,54 @@ class ValidateStepUiTests(TestCase):
         self.assertNotContains(response, "Go to step")
         self.assertRegex(content, r'is-error[^>]*data-marking-part="validate"')
 
+    def test_validation_shows_guide_and_validator_version(self):
+        from packtools.version import __version__
+        from wagtail.documents.models import Document
+
+        from xml_manager.models import SPSPackageValidation, SPSPackageValidationStatus
+
+        package = Document(title="guide.zip")
+        package.file.save(
+            "guide.zip",
+            SimpleUploadedFile("guide.zip", b"zip", content_type="application/zip"),
+            save=True,
+        )
+        csv = Document(title="guide.validation.csv")
+        csv.file.save(
+            "guide.validation.csv",
+            SimpleUploadedFile(
+                "guide.validation.csv",
+                (
+                    b"group,response,item,message,advice,guide,got_value\n"
+                    b"permissions,CRITICAL,permissions,No permissions,"
+                    b"Add <permissions>,"
+                    b"Without <permissions> the reuse terms are unknown,\n"
+                    b"reference,ERROR,ref,Bad ref,Fix ref,,\n"
+                ),
+                content_type="text/csv",
+            ),
+            save=True,
+        )
+        validation = SPSPackageValidation.objects.create(
+            package_document=package,
+            validation_document=csv,
+            status=SPSPackageValidationStatus.DONE,
+            zip_size_bytes=3,
+        )
+        self.manuscript.sps_package = package
+        self.manuscript.validation = validation
+        self.manuscript.save(update_fields=["sps_package", "validation", "updated"])
+
+        response = self.client.get(
+            reverse("manuscript_step_validate", args=[self.manuscript.pk])
+        )
+        content = response.content.decode()
+        self.assertEqual(content.count("manuscript-validation-items__guide"), 1)
+        self.assertIn(
+            "Without &lt;permissions&gt; the reuse terms are unknown", content
+        )
+        self.assertIn(f"XML validator {__version__}", content)
+
     def test_validation_without_errors_marks_validate_complete(self):
         from wagtail.documents.models import Document
 
