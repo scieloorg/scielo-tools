@@ -9,7 +9,7 @@ from manuscript.services.assembly import build_sps_zip
 from manuscript.services.workflow import mark_validated
 from xml_manager.models import SPSPackageValidation, SPSPackageValidationStatus
 from xml_manager.services import run_sps_package_validation
-from xml_manager.utils import is_unresolved_doi_check
+from xml_manager.utils import is_unresolved_doi_check, validator_version
 
 csv.field_size_limit(10 * 1024 * 1024)
 
@@ -156,4 +156,5 @@ def validation_summary(manuscript):
         "validation_document": validation.validation_document,
         "exceptions_document": validation.exceptions_document,
         "report_unreadable": report_unreadable,
+        "validator_version": validator_version(),
     }

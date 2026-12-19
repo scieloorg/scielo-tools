@@ -1,12 +1,14 @@
 import csv
 import json
 
+from packtools.sps import i18n as packtools_i18n
 from packtools.sps.models.article_license import ArticleLicense
 from packtools.sps.models.front_articlemeta_issue import ArticleMetaIssue
 from packtools.sps.pid_provider.models.journal_meta import JournalID, Publisher, Title
 from packtools.sps.pid_provider.xml_sps_lib import XMLWithPre
 from packtools.sps.validation.xml_validator import get_validation_results
 from packtools.sps.validation.xml_validator_rules import get_default_rules
+from packtools.version import __version__ as PACKTOOLS_VERSION
 
 FIELDNAMES = [
     "group",
@@ -21,8 +23,25 @@ FIELDNAMES = [
     "response",
     "expected_value",
     "got_value",
+    "message",
     "advice",
+    "guide",
 ]
+
+
+def validator_version():
+    """Versão do packtools que valida o XML, para exibir junto ao resultado."""
+    return PACKTOOLS_VERSION
+
+
+def packtools_locale(language_code):
+    """Idioma do Django (``pt-br``, ``es``, ``en``) -> catálogo do packtools."""
+    language = (language_code or "").lower()
+    if language.startswith("pt"):
+        return "pt_BR"
+    if language.startswith("es"):
+        return "es"
+    return "en"
 
 
 def _extract_journal_data(xmltree):
@@ -73,12 +92,21 @@ def _extract_journal_data(xmltree):
 
 
 def is_unresolved_doi_check(result):
+    # "Unable to check if ..." vem do packtools < 4.19 (sempre em inglês) e
+    # continua valendo para os CSVs já gravados. No 4.19 a regra passou a ser
+    # "unchecked_registered_doi", com nível IGNORED desde o 4.19.5: o
+    # packtools não a reporta e ela não chega aqui.
     return result.get("title") == "registered DOI" and str(
         result.get("advice") or ""
     ).startswith("Unable to check if ")
 
 
-def validate_zip(zip_path: str) -> tuple[list, list]:
+def validate_zip(zip_path: str, language_code: str | None = None) -> tuple[list, list]:
+    """Valida o pacote; ``message``, ``advice`` e ``guide`` saem no idioma
+    ``language_code`` (código do Django; padrão: inglês)."""
+    # o idioma do packtools vale para o contexto atual (ContextVar): é definido
+    # a cada validação, para não herdar o de uma validação anterior
+    packtools_i18n.set_locale(packtools_locale(language_code))
     rows = []
     exceptions = []
     for xml_with_pre in XMLWithPre.create(path=zip_path):
@@ -138,7 +166,11 @@ def validate_zip(zip_path: str) -> tuple[list, list]:
                     "response": result.get("response"),
                     "expected_value": result.get("expected_value"),
                     "got_value": result.get("got_value"),
+                    "message": result.get("message"),
                     "advice": result.get("advice"),
+                    # por que a regra importa, com as fontes (SPS 1.10,
+                    # Critérios SciELO); None nas regras ainda sem texto
+                    "guide": result.get("guide"),
                 }
             )
     return rows, exceptions
