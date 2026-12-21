@@ -506,3 +506,27 @@ class ManuscriptPublication(models.Model):
     class Meta:
         verbose_name = _("Publicação do documento")
         verbose_name_plural = _("Publicações do documento")
+
+
+class ManuscriptComparison(models.Model):
+    manuscript = models.OneToOneField(
+        Manuscript,
+        on_delete=models.CASCADE,
+        related_name="comparison",
+        verbose_name=_("Documento"),
+    )
+    reference_xml = models.TextField(_("Reference XML"))
+    reference_xml_name = models.CharField(
+        _("Reference XML name"), max_length=255, blank=True
+    )
+    docx_similarity = models.FloatField(_("DOCX similarity"), default=0)
+    report = models.JSONField(_("Comparison report"), default=dict, blank=True)
+    report_generated_at = models.DateTimeField(
+        _("Report generated at"), null=True, blank=True
+    )
+    created = models.DateTimeField(_("Created"), auto_now_add=True)
+    updated = models.DateTimeField(_("Updated"), auto_now=True)
+
+    class Meta:
+        verbose_name = _("Comparação de XML do documento")
+        verbose_name_plural = _("Comparações de XML do documento")

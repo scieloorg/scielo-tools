@@ -21,6 +21,7 @@ from manuscript.services.marking_jobs import (
     enqueue_manuscript_marking,
     marking_status_payload,
 )
+from users.permissions import IsNotTester
 
 
 def translation_payload(translation, include_marking=False):
@@ -39,7 +40,7 @@ def translation_payload(translation, include_marking=False):
 
 
 class ManuscriptTranslationViewSet(GenericViewSet):
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAuthenticated, IsNotTester]
     parser_classes = [MultiPartParser, FormParser, JSONParser]
     queryset = Manuscript.objects.all()
 
@@ -132,7 +133,7 @@ class ManuscriptTranslationViewSet(GenericViewSet):
 
 
 class ManuscriptCanonicalXmlView(APIView):
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAuthenticated, IsNotTester]
 
     def get(self, request, manuscript_id):
         manuscript = get_object_or_404(

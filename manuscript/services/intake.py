@@ -15,11 +15,16 @@ from front.utils import front_from_docx_upload
 from manuscript.models import (
     IncorporationStatus,
     Manuscript,
+    ManuscriptComparison,
     ManuscriptMarkingRunStatus,
     ManuscriptRole,
     ManuscriptStatus,
     OriginalLanguage,
     get_or_create_manuscript_collection,
+)
+from manuscript.services.comparison import (
+    ComparisonError,
+    check_docx_xml_similarity,
 )
 from manuscript.services.marking_jobs import (
     ACTIVE_STATUSES,
@@ -76,12 +81,25 @@ def extract_all_from_docx(uploaded):
     }
 
 
-def mark_docx_into_manuscript(manuscript, docx, user=None, sync_metadata=True):
+def mark_docx_into_manuscript(
+    manuscript,
+    docx,
+    user=None,
+    sync_metadata=True,
+    reference_xml=None,
+    reference_xml_name="",
+):
     payload = docx.read()
     digest = hashlib.sha256(payload).hexdigest()
     docx.seek(0)
     extracted = extract_all_from_docx(docx)
     docx.seek(0)
+    docx_similarity = None
+    if reference_xml is not None:
+        try:
+            docx_similarity = check_docx_xml_similarity(extracted, reference_xml)
+        except ComparisonError as exc:
+            raise ManuscriptIntakeError(str(exc)) from exc
 
     target = manuscript
     created = False
@@ -213,6 +231,17 @@ def mark_docx_into_manuscript(manuscript, docx, user=None, sync_metadata=True):
         target.front_counts = extracted.get("counts") or {}
         target.status = ManuscriptStatus.FRONT
         target.save()
+        if reference_xml is not None:
+            ManuscriptComparison.objects.update_or_create(
+                manuscript=target,
+                defaults={
+                    "reference_xml": reference_xml,
+                    "reference_xml_name": Path(reference_xml_name or "").name[:255],
+                    "docx_similarity": docx_similarity,
+                    "report": {},
+                    "report_generated_at": None,
+                },
+            )
         if (
             previous_source_id
             and previous_source_id != target.source_document_id

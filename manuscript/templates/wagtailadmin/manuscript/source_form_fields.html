@@ -3,8 +3,10 @@
     {{ form.source_text.as_widget }}
     {{ form.source_text.errors }}
 </div>
+{% if not is_tester %}
 <div class="manuscript-field">
     {{ form.docx_file.label_tag }}
     {{ form.docx_file }}
     {{ form.docx_file.errors }}
 </div>
+{% endif %}

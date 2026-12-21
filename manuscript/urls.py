@@ -26,6 +26,16 @@ urlpatterns = [
     path("<int:pk>/xml/", views.step_translation_xml, name="manuscript_step_xml"),
     path("<int:pk>/validate/", views.step_validate, name="manuscript_step_validate"),
     path("<int:pk>/package/", views.step_package, name="manuscript_step_package"),
+    path(
+        "<int:pk>/comparison/",
+        views.step_comparison,
+        name="manuscript_step_comparison",
+    ),
+    path(
+        "<int:pk>/comparison/download/",
+        views.comparison_download,
+        name="manuscript_comparison_download",
+    ),
     path("<int:pk>/translations/", views.translations, name="manuscript_translations"),
     path(
         "<int:pk>/translations/<int:translation_pk>/incorporate/",

@@ -32,6 +32,17 @@
 {% endblock %}
 
 {% block wizard_editor_extra %}
+    {% if comparison %}
+        <section class="card">
+            <div class="card-header">
+                <h2>{% trans "Comparison with the reference XML" %}</h2>
+            </div>
+            <div class="card-body">
+                <p>{% trans "Compare the generated XML with the XML provided at upload." %}</p>
+                <a href="{% url 'manuscript_step_comparison' manuscript.pk %}" class="btn btn-outline-primary">{% trans "Open comparison report" %}</a>
+            </div>
+        </section>
+    {% endif %}
     <section class="card">
         <div class="card-header">
             <h2>{% trans "SPS validation" %}</h2>

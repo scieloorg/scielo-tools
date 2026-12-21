@@ -19,11 +19,12 @@ from reference.exceptions import (
     ReferenceLlamaUnavailableError,
 )
 from reference.utils.references import parse_reference_list, references_from_docx_upload
+from users.permissions import IsNotTester
 
 
 class ReferenceViewSet(GenericViewSet):
     serializer_class = ReferenceMarkRequestSerializer
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAuthenticated, IsNotTester]
     http_method_names = [
         "get",
         "post",
