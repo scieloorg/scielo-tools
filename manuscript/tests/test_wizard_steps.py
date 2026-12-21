@@ -9,7 +9,6 @@ from django.test import TestCase
 from django.urls import reverse
 from django.utils.translation import gettext as _
 from django.utils.translation import override
-from lxml import etree
 from PIL import Image
 from wagtail.images import get_image_model
 from wagtail.models import Collection
@@ -59,8 +58,8 @@ class WizardStepLabelTests(TestCase):
         self.assertIn(">Front<", content)
         self.assertIn(">Body<", content)
         self.assertIn(">Back<", content)
-        self.assertIn(">Validar<", content)
-        self.assertIn(">Pacote<", content)
+        self.assertIn(">Validate<", content)
+        self.assertIn(">Package<", content)
         self.assertEqual(content.count('class="manuscript-wizard__step-arrow"'), 4)
         self.assertNotIn(">Corpo</a>", content)
         self.assertNotIn(">Verso</a>", content)
@@ -83,7 +82,7 @@ class WizardStepLabelTests(TestCase):
         self.assertIn("Front source", editor)
         self.assertNotIn("Front editor", editor)
 
-    def test_portuguese_back_term_is_not_verso(self):
+    def test_portuguese_back_term_is_verso(self):
         with override("pt-br"):
             texts = [
                 str(ManuscriptStatus.BACK.label),
@@ -93,8 +92,8 @@ class WizardStepLabelTests(TestCase):
                 _("Back approved and XML assembled."),
             ]
         for text in texts:
-            self.assertNotIn("verso", text.lower())
-            self.assertIn("back", text.lower())
+            self.assertIn("verso", text.lower())
+            self.assertNotIn("back", text.lower())
 
     def test_front_step_i18n_includes_history_and_counts(self):
         response = self.client.get(
@@ -312,7 +311,7 @@ class WizardStepLabelTests(TestCase):
             reverse("manuscript_step_package", args=[self.manuscript.pk])
         )
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, "Pacote")
+        self.assertContains(response, ">Package<")
         self.assertContains(response, "Build SPS package")
         self.assertContains(response, 'name="include_pdf"')
         self.assertContains(response, 'type="checkbox"')
@@ -423,44 +422,16 @@ class WizardStepLabelTests(TestCase):
         self.assertIn('name="front_marked_xml"', marked_panel)
         self.assertIn('value="save_marked_xml"', marked_panel)
 
-    def test_front_step_shows_tag_statistics_after_marking(self):
-        front_marked_xml = get_front_xml(
-            {
-                "titles": [
-                    {"kind": "main", "text": "Marked front title", "language": "en"}
-                ],
-                "abstracts": [
-                    {"kind": "main", "title": "Abstract", "text": "English abstract."}
-                ],
-                "keywords": [
-                    {
-                        "language": "en",
-                        "title": "Keywords",
-                        "keywords": ["Forest birds", "Cerrado"],
-                    }
-                ],
-            }
-        )
-        self.manuscript.front_marked_xml = front_marked_xml
+    def test_front_step_omits_tag_statistics_after_marking(self):
+        self.manuscript.front_marked_xml = "<article><front/></article>"
         self.manuscript.save(update_fields=["front_marked_xml"])
         response = self.client.get(
             reverse("manuscript_step_front", args=[self.manuscript.pk])
         )
         self.assertEqual(response.status_code, 200)
-        content = response.content.decode()
-        self.assertIn('data-manuscript-source-tab="stats"', content)
-        self.assertIn('data-manuscript-source-panel="stats"', content)
-        tabs = content.split('role="tablist"', 1)[1].split("</div>", 1)[0]
-        self.assertLess(tabs.find("Marked text"), tabs.find("XML tags"))
-        stats_panel = content.split('data-manuscript-source-panel="stats"', 1)[1]
-        self.assertIn("<code>kwd</code>", stats_panel)
-        self.assertIn("<code>article-title</code>", stats_panel)
-        self.assertRegex(stats_panel, r"<code>kwd</code></td>\s*<td>2</td>")
-        self.assertRegex(stats_panel, r"<code>article-title</code></td>\s*<td>1</td>")
-        expected_total = sum(
-            1 for _ in etree.fromstring(front_marked_xml.encode("utf-8")).iter()
-        )
-        self.assertRegex(stats_panel, rf"<th>Total</th>\s*<th>{expected_total}</th>")
+        self.assertContains(response, 'data-manuscript-source-tab="marked"')
+        self.assertNotContains(response, 'data-manuscript-source-tab="stats"')
+        self.assertNotContains(response, 'data-manuscript-source-tab="infos"')
 
     def test_save_marked_xml_updates_manuscript(self):
         front_marked_xml = get_front_xml(
@@ -1251,6 +1222,54 @@ class ValidateStepUiTests(TestCase):
         self.assertNotIn('name="action" value="open_step"', content)
         self.assertNotContains(response, "Go to step")
         self.assertRegex(content, r'is-error[^>]*data-marking-part="validate"')
+
+    def test_validation_shows_guide_and_validator_version(self):
+        from packtools.version import __version__
+        from wagtail.documents.models import Document
+
+        from xml_manager.models import SPSPackageValidation, SPSPackageValidationStatus
+
+        package = Document(title="guide.zip")
+        package.file.save(
+            "guide.zip",
+            SimpleUploadedFile("guide.zip", b"zip", content_type="application/zip"),
+            save=True,
+        )
+        csv = Document(title="guide.validation.csv")
+        csv.file.save(
+            "guide.validation.csv",
+            SimpleUploadedFile(
+                "guide.validation.csv",
+                (
+                    b"group,response,item,message,advice,guide,got_value\n"
+                    b"permissions,CRITICAL,permissions,No permissions,"
+                    b"Add <permissions>,"
+                    b"Without <permissions> the reuse terms are unknown,\n"
+                    b"reference,ERROR,ref,Bad ref,Fix ref,,\n"
+                ),
+                content_type="text/csv",
+            ),
+            save=True,
+        )
+        validation = SPSPackageValidation.objects.create(
+            package_document=package,
+            validation_document=csv,
+            status=SPSPackageValidationStatus.DONE,
+            zip_size_bytes=3,
+        )
+        self.manuscript.sps_package = package
+        self.manuscript.validation = validation
+        self.manuscript.save(update_fields=["sps_package", "validation", "updated"])
+
+        response = self.client.get(
+            reverse("manuscript_step_validate", args=[self.manuscript.pk])
+        )
+        content = response.content.decode()
+        self.assertEqual(content.count("manuscript-validation-items__guide"), 1)
+        self.assertIn(
+            "Without &lt;permissions&gt; the reuse terms are unknown", content
+        )
+        self.assertIn(f"XML validator {__version__}", content)
 
     def test_validation_without_errors_marks_validate_complete(self):
         from wagtail.documents.models import Document

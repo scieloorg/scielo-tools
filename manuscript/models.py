@@ -2,6 +2,7 @@ from io import BytesIO
 from pathlib import Path
 
 from django.conf import settings
+from django.core.exceptions import ValidationError
 from django.core.files.base import ContentFile
 from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
@@ -69,6 +70,18 @@ class ManuscriptStatus(models.TextChoices):
     PUBLISHED = "published", _("Published")
 
 
+class ManuscriptRole(models.TextChoices):
+    ORIGINAL = "original", _("Original")
+    TRANSLATION = "translation", _("Translation")
+
+
+class IncorporationStatus(models.TextChoices):
+    DRAFT = "draft", _("Draft")
+    MARKED = "marked", _("Marked")
+    INCORPORATED = "incorporated", _("Incorporated")
+    WITHDRAWN = "withdrawn", _("Withdrawn")
+
+
 class Manuscript(ClusterableModel):
     title = models.CharField(_("Title"), max_length=512)
     status = models.CharField(
@@ -111,6 +124,53 @@ class Manuscript(ClusterableModel):
         help_text=_(
             "Closed list of ISO 639-1 codes for the article original language."
         ),
+    )
+    role = models.CharField(
+        _("Role"),
+        max_length=16,
+        choices=ManuscriptRole.choices,
+        default=ManuscriptRole.ORIGINAL,
+    )
+    source_manuscript = models.ForeignKey(
+        "self",
+        verbose_name=_("Source manuscript"),
+        related_name="translations",
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+    )
+    incorporation_status = models.CharField(
+        _("Incorporation status"),
+        max_length=16,
+        choices=IncorporationStatus.choices,
+        null=True,
+        blank=True,
+    )
+    subarticle_id = models.CharField(
+        _("Sub-article id"),
+        max_length=32,
+        null=True,
+        blank=True,
+    )
+    id_suffix = models.CharField(
+        _("Id suffix"),
+        max_length=8,
+        blank=True,
+        default="",
+    )
+    incorporate_requested = models.BooleanField(
+        _("Incorporate requested"),
+        default=False,
+    )
+    incorporated_at = models.DateTimeField(
+        _("Incorporated at"),
+        null=True,
+        blank=True,
+    )
+    withdrawn_at = models.DateTimeField(
+        _("Withdrawn at"),
+        null=True,
+        blank=True,
     )
     specific_use = models.CharField(
         _("SPS version"),
@@ -206,6 +266,29 @@ class Manuscript(ClusterableModel):
     def __str__(self):
         return self.title
 
+    def save(self, **kwargs):
+        if self.role == ManuscriptRole.TRANSLATION:
+            if not self.source_manuscript_id:
+                raise ValidationError(_("A translation requires a source manuscript."))
+            if self.pk and self.source_manuscript_id == self.pk:
+                raise ValidationError(
+                    _("A translation cannot be the source of another translation.")
+                )
+            parent_role = (
+                Manuscript.objects.filter(pk=self.source_manuscript_id)
+                .values_list("role", flat=True)
+                .first()
+            )
+            if parent_role == ManuscriptRole.TRANSLATION:
+                raise ValidationError(
+                    _("A translation cannot be the source of another translation.")
+                )
+        elif self.source_manuscript_id:
+            raise ValidationError(
+                _("An original manuscript cannot reference a source manuscript.")
+            )
+        super().save(**kwargs)
+
     class Meta:
         verbose_name = _("Documento")
         verbose_name_plural = _("Documentos")
@@ -214,15 +297,49 @@ class Manuscript(ClusterableModel):
             models.UniqueConstraint(
                 fields=["creator", "source_sha256"],
                 name="uniq_manuscript_creator_source_sha256",
-            )
+            ),
+            models.UniqueConstraint(
+                fields=["source_manuscript", "language"],
+                condition=models.Q(role=ManuscriptRole.TRANSLATION),
+                name="uniq_manuscript_translation_source_language",
+            ),
+            models.UniqueConstraint(
+                fields=["source_manuscript", "subarticle_id"],
+                condition=models.Q(role=ManuscriptRole.TRANSLATION),
+                name="uniq_manuscript_translation_subarticle_id",
+            ),
+            models.CheckConstraint(
+                condition=(
+                    models.Q(
+                        role=ManuscriptRole.ORIGINAL,
+                        source_manuscript__isnull=True,
+                    )
+                    | models.Q(
+                        role=ManuscriptRole.TRANSLATION,
+                        source_manuscript__isnull=False,
+                    )
+                ),
+                name="manuscript_source_required_iff_translation",
+            ),
         ]
 
 
 def manuscripts_for_user(user):
-    queryset = Manuscript.objects.all()
+    queryset = Manuscript.objects.filter(role=ManuscriptRole.ORIGINAL)
     if getattr(user, "is_superuser", False):
         return queryset
     return queryset.filter(creator=user)
+
+
+def manuscripts_editable_for_user(user):
+    originals = manuscripts_for_user(user)
+    return Manuscript.objects.select_related("source_manuscript").filter(
+        models.Q(pk__in=originals.values("pk"))
+        | models.Q(
+            role=ManuscriptRole.TRANSLATION,
+            source_manuscript__in=originals,
+        )
+    )
 
 
 class ManuscriptFigureFile(Orderable):

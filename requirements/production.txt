@@ -3,6 +3,6 @@
 -r base.txt
 
 gevent==26.4.0  # http://www.gevent.org/
-gunicorn==26.0.0
+gunicorn==27.0.1
 psycopg2-binary==2.9.12  # https://github.com/psycopg/psycopg2
-sentry-sdk[django]==2.60.0
+sentry-sdk[django]==3.1.0

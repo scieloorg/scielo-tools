@@ -131,7 +131,7 @@ msgstr "Corpo"
 
 #: body/models.py:35
 msgid "Bodies"
-msgstr ""
+msgstr "Corpos"
 
 #: core/celery_wagtail.py:37
 msgid "Run"
@@ -196,7 +196,7 @@ msgstr ""
 
 #: core/home/templates/home/home_page.html:19
 msgid "Open admin"
-msgstr ""
+msgstr "Abrir administração"
 
 #: core/home/templates/home/welcome_page.html:6
 msgid "Visit the Wagtail website"
@@ -242,28 +242,24 @@ msgid "Create your superuser first!"
 msgstr "Crie seu superusuário primeiro!"
 
 #: core/templates/404.html:4 core/templates/404.html:16
-#, fuzzy
-#| msgid "task \"{0}\" not found"
 msgid "Page not found"
-msgstr "tarefa \"{0}\" não encontrada"
+msgstr "Página não encontrada"
 
 #: core/templates/404.html:17
 msgid "Sorry, this page could not be found."
-msgstr ""
+msgstr "Esta página não foi encontrada."
 
 #: core/templates/404.html:18
-#, fuzzy
-#| msgid "Back to body"
 msgid "Back to home"
-msgstr "Voltar ao corpo"
+msgstr "Voltar ao início"
 
 #: core/templates/admin/djcelery/change_list.html:6 manuscript/views.py:89
 msgid "Home"
-msgstr ""
+msgstr "Início"
 
 #: core/wagtail_hooks.py:28
 msgid "Project Wiki"
-msgstr ""
+msgstr "Wiki do projeto"
 
 #: core_settings/models.py:18 core_settings/models.py:19
 msgid "Site configuration"
@@ -282,49 +278,45 @@ msgid "Pesquisar por documentos, docx, imagens"
 msgstr "Pesquisar por documentos, docx, imagens"
 
 #: core_settings/templates/wagtailadmin/home.html:46
-#, fuzzy
-#| msgid "March"
 msgid "Search"
-msgstr "Março"
+msgstr "Buscar"
 
 #: core_settings/templates/wagtailadmin/home.html:57
 msgid ""
 "This is your dashboard on which helpful information about content you've "
 "created will be displayed."
 msgstr ""
+"Este é o seu painel, onde aparecem informações sobre o conteúdo que você "
+"criou."
 
 #: core_settings/templates/wagtailadmin/home/account_summary.html:9
 #: core_settings/wagtail_hooks.py:72
-#, fuzzy
-#| msgid "Pag count"
 msgid "Account"
-msgstr "Contagem de Páginas"
+msgstr "Conta"
 
 #: core_settings/wagtail_hooks.py:37
 msgid "Buscar"
-msgstr ""
+msgstr "Buscar"
 
 #: core_settings/wagtail_hooks.py:82
 msgid "Log out"
-msgstr ""
+msgstr "Sair"
 
 #: front/models.py:36 manuscript/models.py:55
-#, fuzzy
-#| msgid "crontab"
 msgid "Front"
-msgstr "Front"
+msgstr "Frente"
 
 #: front/models.py:37
 msgid "Fronts"
-msgstr "crontabs"
+msgstr "Frentes"
 
 #: manuscript/forms.py:21 reference/create_forms.py:31
 msgid "Only .docx files are accepted."
-msgstr ""
+msgstr "Somente arquivos .docx são aceitos."
 
 #: manuscript/forms.py:23 reference/create_forms.py:33
 msgid "Empty file."
-msgstr "Arquivo de exceções"
+msgstr "Arquivo vazio."
 
 #: manuscript/forms.py:58 manuscript/models.py:78
 #: manuscript/wagtail_hooks.py:146
@@ -333,7 +325,7 @@ msgstr "DOCX fonte"
 
 #: manuscript/forms.py:60
 msgid "Optional. Extracts front, body and references sections."
-msgstr "Opcional. Extrai as seções front, corpo e referências."
+msgstr "Opcional. Extrai as seções frente, corpo e referências."
 
 #: manuscript/forms.py:85 reference/create_forms.py:13
 msgid "DOCX file"
@@ -341,7 +333,7 @@ msgstr "Arquivo DOCX"
 
 #: manuscript/forms.py:105
 msgid "Provide front text or a .docx file."
-msgstr "Informe o texto do front ou um arquivo .docx."
+msgstr "Informe o texto da frente ou um arquivo .docx."
 
 #: manuscript/forms.py:120
 msgid "Provide body text or a .docx file."
@@ -513,7 +505,7 @@ msgstr "Referência re-marcada"
 
 #: manuscript/i18n.py:32
 msgid "Front draft saved"
-msgstr "Rascunho do front salvo"
+msgstr "Rascunho da frente salvo"
 
 #: manuscript/i18n.py:33
 msgid "Body draft saved"
@@ -533,11 +525,11 @@ msgstr "Falha ao publicar"
 
 #: manuscript/i18n.py:37
 msgid "Publication stub created"
-msgstr "Stub de publicação criado"
+msgstr "Publicação de teste criada."
 
 #: manuscript/i18n.py:38
 msgid "Marking front..."
-msgstr "Marcando o front..."
+msgstr "Marcando a frente..."
 
 #: manuscript/i18n.py:39
 msgid "Marking body..."
@@ -592,7 +584,7 @@ msgstr "Rascunho"
 
 #: manuscript/models.py:57
 msgid "Back"
-msgstr "Back"
+msgstr "Verso"
 
 #: manuscript/models.py:58
 msgid "Assembled"
@@ -614,7 +606,7 @@ msgstr "Publicado"
 #: manuscript/templates/wagtailadmin/manuscript/step_validate.html:33
 #: manuscript/wagtail_hooks.py:145 xml_manager/models.py:58
 msgid "Status"
-msgstr "Status"
+msgstr "Situação"
 
 #: manuscript/models.py:84
 msgid "Closed list of SciELO PS 1.10 @article-type values."
@@ -688,7 +680,7 @@ msgstr "Corpo aprovado em"
 
 #: manuscript/models.py:132
 msgid "Back approved at"
-msgstr "Back aprovado em"
+msgstr "Verso aprovado em"
 
 #: manuscript/models.py:134
 msgid "Created"
@@ -749,11 +741,11 @@ msgstr "Publicações do documento"
 
 #: manuscript/preview.py:19
 msgid "No front markup yet."
-msgstr "Ainda não há marcação do front."
+msgstr "Ainda não há marcação da frente."
 
 #: manuscript/preview.py:25 manuscript/views.py:133
 msgid "Invalid front XML."
-msgstr "XML do front inválido."
+msgstr "XML da frente inválido."
 
 #: manuscript/preview.py:74
 msgid "No body markup yet."
@@ -769,10 +761,8 @@ msgstr "Ainda não há referências marcadas."
 
 #: manuscript/preview.py:115 reference/models.py:81
 #: reference/wagtail_hooks.py:64
-#, fuzzy
-#| msgid "Reference"
 msgid "References"
-msgstr "Referência"
+msgstr "Referências"
 
 #: manuscript/preview.py:129
 msgid "No assembled XML yet."
@@ -857,7 +847,7 @@ msgstr "Não é possível aprovar o corpo no status atual"
 
 #: manuscript/services/workflow.py:84
 msgid "Cannot approve back from current status"
-msgstr "Não é possível aprovar o back no status atual"
+msgstr "Não é possível aprovar o verso na situação atual"
 
 #: manuscript/services/workflow.py:98
 msgid "Cannot mark validated from current status"
@@ -923,7 +913,7 @@ msgstr "Editor do corpo"
 
 #: manuscript/templates/wagtailadmin/manuscript/step_body.html:56
 msgid "Back to front"
-msgstr "Voltar ao front"
+msgstr "Voltar à frente"
 
 #: manuscript/templates/wagtailadmin/manuscript/step_body.html:57
 #: manuscript/templates/wagtailadmin/manuscript/step_front.html:110
@@ -933,7 +923,7 @@ msgstr "Aprovar e continuar"
 #: manuscript/templates/wagtailadmin/manuscript/step_front.html:22
 #: manuscript/templates/wagtailadmin/manuscript/step_front.html:27
 msgid "Front source"
-msgstr "Fonte do front"
+msgstr "Fonte da frente"
 
 #: manuscript/templates/wagtailadmin/manuscript/step_front.html:29
 msgid "Marked text"
@@ -947,13 +937,17 @@ msgstr "tags XML"
 msgid "Infos"
 msgstr "Infos"
 
-#: manuscript/templates/wagtailadmin/manuscript/front_infos.html
-msgid "Retrieved the value from Core."
-msgstr "Valor resgatado no Core."
+#: manuscript/i18n.py
+msgid "Found in the SciELO database."
+msgstr "Existente na base de dados do SciELO."
 
-#: manuscript/templates/wagtailadmin/manuscript/front_infos.html
-msgid "Could not retrieve the value from Core."
-msgstr "Não foi possível resgatar o valor no Core."
+#: manuscript/i18n.py
+msgid "Not found in the SciELO database."
+msgstr "Não encontrado na base de dados do SciELO."
+
+#: manuscript/i18n.py
+msgid "If you believe this data exists in SciELO, get in touch so we can check."
+msgstr "Caso acredite que essa dado existe no SciELO, entre em contato para verificamos!"
 
 #: manuscript/templates/wagtailadmin/manuscript/step_front.html:58
 msgid "Tag"
@@ -974,7 +968,7 @@ msgstr "Nenhuma estatística de tags disponível."
 #: manuscript/templates/wagtailadmin/manuscript/step_front.html:37
 #: manuscript/templates/wagtailadmin/manuscript/step_front.html:114
 msgid "Mark front"
-msgstr "Marcar front"
+msgstr "Marcar frente"
 
 #: manuscript/templates/wagtailadmin/manuscript/step_front.html:46
 msgid "Save marked text"
@@ -982,7 +976,7 @@ msgstr "Salvar texto marcado"
 
 #: manuscript/templates/wagtailadmin/manuscript/step_front.html:94
 msgid "Front editor"
-msgstr "Editor do front"
+msgstr "Editor da frente"
 
 #: manuscript/templates/wagtailadmin/manuscript/step_package.html:11
 #: manuscript/templates/wagtailadmin/manuscript/step_validate.html:11
@@ -992,7 +986,7 @@ msgstr "Abrir pré-visualização do artigo"
 #: manuscript/templates/wagtailadmin/manuscript/step_package.html:14
 #: manuscript/templates/wagtailadmin/manuscript/step_validate.html:14
 msgid "Approve the back step to assemble XML."
-msgstr "Aprove o passo back para montar o XML."
+msgstr "Aprove o passo verso para montar o XML."
 
 #: manuscript/templates/wagtailadmin/manuscript/step_package.html:28
 msgid "Build SPS package"
@@ -1033,6 +1027,14 @@ msgstr "Validar pacote SPS"
 msgid "Download validation CSV"
 msgstr "Baixar CSV de validação"
 
+#: manuscript/templates/wagtailadmin/manuscript/step_validate.html
+msgid "Why fix it?"
+msgstr "Por que corrigir?"
+
+#: manuscript/templates/wagtailadmin/manuscript/step_validate.html
+msgid "XML validator"
+msgstr "Validador XML"
+
 #: manuscript/templates/wagtailadmin/manuscript/step_validate.html:49
 msgid "Download exceptions JSON"
 msgstr "Baixar JSON de exceções"
@@ -1056,6 +1058,24 @@ msgstr "Pré-visualização"
 
 msgid "Expand preview"
 msgstr "Ampliar pré-visualização"
+
+msgid "Collapse preview"
+msgstr "Recolher pré-visualização"
+
+msgid "Show preview"
+msgstr "Mostrar pré-visualização"
+
+msgid "Preview format"
+msgstr "Formato da pré-visualização"
+
+msgid "HTML preview"
+msgstr "Pré-visualização HTML"
+
+msgid "PDF preview"
+msgstr "Pré-visualização PDF"
+
+msgid "PDF is not ready."
+msgstr "O PDF ainda não está pronto."
 
 msgid "Open in new tab"
 msgstr "Abrir em nova aba"
@@ -1086,11 +1106,11 @@ msgstr "Ir para a lista de documentos"
 
 #: manuscript/views.py:118
 msgid "Front source saved."
-msgstr "Fonte do front salva."
+msgstr "Fonte da frente salva."
 
 #: manuscript/views.py:124
 msgid "Front marked successfully."
-msgstr "Front marcado com sucesso."
+msgstr "Frente marcada com sucesso."
 
 #: manuscript/views.py:140
 msgid "Marked text saved."
@@ -1098,7 +1118,7 @@ msgstr "Texto marcado salvo."
 
 #: manuscript/views.py:145
 msgid "Front approved."
-msgstr "Front aprovado."
+msgstr "Frente aprovada."
 
 #: manuscript/views.py:180
 msgid "Body source saved."
@@ -1122,7 +1142,7 @@ msgstr "Referências marcadas com sucesso."
 
 #: manuscript/views.py:231
 msgid "Back approved and XML assembled."
-msgstr "Back aprovado e XML SPS."
+msgstr "Verso aprovado e XML montado."
 
 #: manuscript/views.py:402
 msgid "Invalid assembled XML."
@@ -1193,10 +1213,8 @@ msgid "Mixed Citation"
 msgstr "Citação mista"
 
 #: reference/models.py:51
-#, fuzzy
-#| msgid "Mixed Citation"
 msgid "Normalized citation"
-msgstr "Citação mista"
+msgstr "Citação normalizada"
 
 #: reference/models.py:56
 msgid "Reference status"
@@ -1256,17 +1274,15 @@ msgstr ""
 
 #: xml_manager/forms.py:30
 msgid "Only .zip files are allowed."
-msgstr ""
+msgstr "Somente arquivos .zip são permitidos."
 
 #: xml_manager/forms.py:32
 msgid "The file is empty."
-msgstr ""
+msgstr "O arquivo está vazio."
 
 #: xml_manager/forms.py:38
-#, fuzzy
-#| msgid "Model file is required."
 msgid "A .zip file is required."
-msgstr "O arquivo do modelo é obrigatório."
+msgstr "Um arquivo .zip é obrigatório."
 
 #: xml_manager/models.py:8
 msgid "Pending"
@@ -1274,23 +1290,19 @@ msgstr "Pendente"
 
 #: xml_manager/models.py:9
 msgid "Running"
-msgstr ""
+msgstr "Em execução"
 
 #: xml_manager/models.py:10
 msgid "Done"
 msgstr "Concluído"
 
 #: xml_manager/models.py:11
-#, fuzzy
-#| msgid "error"
 msgid "Error"
-msgstr "erro"
+msgstr "Erro"
 
 #: xml_manager/models.py:19
-#, fuzzy
-#| msgid "Structured document"
 msgid "SPS package document"
-msgstr "Documento estruturado"
+msgstr "Documento do pacote SPS"
 
 #: xml_manager/models.py:27 xml_manager/wagtail_hooks.py:118
 msgid "Validation file"
@@ -1302,39 +1314,37 @@ msgstr "Arquivo de exceções"
 
 #: xml_manager/models.py:38
 msgid "ZIP size (bytes)"
-msgstr ""
+msgstr "Tamanho do ZIP (bytes)"
 
 #: xml_manager/models.py:44
 msgid "Validated at"
-msgstr ""
+msgstr "Validado em"
 
 #: xml_manager/models.py:52
 msgid "Validated by"
-msgstr ""
+msgstr "Validado por"
 
 #: xml_manager/models.py:62
-#, fuzzy
-#| msgid "Error Type"
 msgid "Error message"
-msgstr "Tipo de Erro"
+msgstr "Mensagem de erro"
 
 #: xml_manager/models.py:80 xml_manager/wagtail_hooks.py:102
 msgid "SPS package validation"
-msgstr ""
+msgstr "Validação do pacote SPS"
 
 #: xml_manager/models.py:81
 msgid "SPS package validations"
-msgstr ""
+msgstr "Validações do pacote SPS"
 
 #: xml_manager/views.py:22 xml_manager/wagtail_hooks.py:92
 #, python-format
 msgid "Validation started for “%(title)s”."
-msgstr ""
+msgstr "Validação iniciada para “%(title)s”."
 
 #: xml_manager/wagtail_hooks.py:55
 #, python-format
 msgid "SPS package uploaded. Validation started for “%(title)s”."
-msgstr ""
+msgstr "Pacote SPS enviado. Validação iniciada para “%(title)s”."
 
 #: xml_manager/wagtail_hooks.py:103 xml_manager/wagtail_hooks.py:106
 msgid "Validar SPS"
@@ -1354,9 +1364,6 @@ msgstr ""
 
 #~ msgid "Keywords:"
 #~ msgstr "Palavras-chave:"
-
-#~ msgid "Validate"
-#~ msgstr "Validar"
 
 #~ msgid "by"
 #~ msgstr "por"
@@ -1405,9 +1412,6 @@ msgstr ""
 
 #~ msgid "Licenses"
 #~ msgstr "Licenças"
-
-#~ msgid "Documents"
-#~ msgstr "Documentos"
 
 #~ msgid "Editor-Chefe"
 #~ msgstr "Editor-Chefe"
@@ -2343,3 +2347,248 @@ msgstr "Adicionar identificador"
 
 msgid "Identifier type"
 msgstr "Tipo de identificador"
+
+msgid "Validate"
+msgstr "Validar"
+
+msgid "Package"
+msgstr "Pacote"
+
+msgid "%(total)s Documento <span class=\"w-sr-only\">criado em %(site_name)s</span>"
+msgid_plural "%(total)s Documentos <span class=\"w-sr-only\">criados em %(site_name)s</span>"
+msgstr[0] "%(total)s Documento <span class=\"w-sr-only\">criado em %(site_name)s</span>"
+msgstr[1] "%(total)s Documentos <span class=\"w-sr-only\">criados em %(site_name)s</span>"
+
+msgid "Approve"
+msgstr "Aprovar"
+
+msgid "Download HTML"
+msgstr "Baixar HTML"
+
+msgid "Download PDF"
+msgstr "Baixar PDF"
+
+msgid "Include PDF generated from the XML"
+msgstr "Incluir o PDF gerado a partir do XML"
+
+msgid "Uploaded images"
+msgstr "Imagens enviadas"
+
+msgid "The package name will be extracted automatically from each uploaded file name."
+msgstr "O nome do pacote será extraído automaticamente do nome de cada arquivo enviado."
+
+msgid "Or choose from your computer"
+msgstr "Ou escolha no computador"
+
+msgid "Upload"
+msgstr "Enviar"
+
+msgid "Add images for this package (.tif, .tiff, .jpg, .jpeg, .png or .zip). You can rename each image to fig-1, fig-2, etc. below."
+msgstr "Adicione imagens deste pacote (.tif, .tiff, .jpg, .jpeg, .png ou .zip). Abaixo, você pode renomear cada imagem para fig-1, fig-2, etc."
+
+msgid "Update"
+msgstr "Atualizar"
+
+msgid "Delete"
+msgstr "Excluir"
+
+msgid "Images"
+msgstr "Imagens"
+
+msgid "No images found."
+msgstr "Nenhuma imagem encontrada."
+
+msgid "Documents"
+msgstr "Documentos"
+
+msgid "No documents found."
+msgstr "Nenhum documento encontrado."
+
+msgid "Validation severity"
+msgstr "Gravidade da validação"
+
+msgid "No critical issues, errors or warnings."
+msgstr "Nenhum problema crítico, erro ou aviso."
+
+msgid "The validation report file is missing. Run Validate SPS package again."
+msgstr "O arquivo do relatório de validação está ausente. Execute Validar pacote SPS novamente."
+
+msgid "Front marking started."
+msgstr "Marcação da frente iniciada."
+
+msgid "Body marking started."
+msgstr "Marcação do corpo iniciada."
+
+msgid "References marking started."
+msgstr "Marcação das referências iniciada."
+
+msgid "Back approved and translation incorporated."
+msgstr "Verso aprovado e tradução incorporada."
+
+msgid "No image files provided."
+msgstr "Nenhum arquivo de imagem foi enviado."
+
+msgid "No valid images found."
+msgstr "Nenhuma imagem válida encontrada."
+
+msgid "Progress"
+msgstr "Progresso"
+
+msgid "Translations"
+msgstr "Traduções"
+
+msgid "Bulk upload"
+msgstr "Envio em lote"
+
+msgid "Revision requested"
+msgstr "Revisão solicitada"
+
+msgid "Idiomas"
+msgstr "Idiomas"
+
+msgid "remover idioma do artigo original"
+msgstr "remover idioma do artigo original"
+
+msgid "Incorporação solicitada."
+msgstr "Incorporação solicitada."
+
+msgid "adicionar tradução ao artigo original"
+msgstr "adicionar tradução ao artigo original"
+
+msgid "Remover tradução?"
+msgstr "Remover tradução?"
+
+msgid "remover tradução"
+msgstr "remover tradução"
+
+msgid "Adicionar tradução"
+msgstr "Adicionar tradução"
+
+msgid "Arraste e solte documentos .docx nesta área. Cada ficheiro precisa de um idioma antes do envio."
+msgstr "Arraste e solte documentos .docx nesta área. Cada ficheiro precisa de um idioma antes do envio."
+
+msgid "Idioma"
+msgstr "Idioma"
+
+msgid "Ou escolha no computador"
+msgstr "Ou escolha no computador"
+
+msgid "XML da tradução"
+msgstr "XML da tradução"
+
+msgid "O XML da tradução aparece quando front, body e back estão marcados."
+msgstr "O XML da tradução aparece quando front, body e back estão marcados."
+
+msgid "Escolha um exemplo. Cada um tem os seus documentos, para baixar ou para começar um documento."
+msgstr "Escolha um exemplo. Cada um tem os seus documentos, para baixar ou para começar um documento."
+
+msgid "Abrir exemplo"
+msgstr "Abrir exemplo"
+
+msgid "Pacote com todos os arquivos"
+msgstr "Pacote com todos os arquivos"
+
+msgid "Documentos deste exemplo"
+msgstr "Documentos deste exemplo"
+
+msgid "Criar documento"
+msgstr "Criar documento"
+
+msgid "Arraste e solte documentos .docx nesta área para enviar imediatamente."
+msgstr "Arraste e solte documentos .docx nesta área para enviar imediatamente."
+
+msgid "Ir para a lista de documentos"
+msgstr "Ir para a lista de documentos"
+
+msgid "Nenhum documento encontrado."
+msgstr "Nenhum documento encontrado."
+
+msgid "%(count)d documento(s) enviado(s) para marcação."
+msgstr "%(count)d documento(s) enviado(s) para marcação."
+
+msgid "Envio em lote de documentos"
+msgstr "Envio em lote de documentos"
+
+msgid "Escolha o idioma antes de enviar."
+msgstr "Escolha o idioma antes de enviar."
+
+msgid "Falha no envio."
+msgstr "Falha no envio."
+
+msgid "Tradução adicionada."
+msgstr "Tradução adicionada."
+
+msgid "Tradução incorporada."
+msgstr "Tradução incorporada."
+
+msgid "Tradução retirada."
+msgstr "Tradução retirada."
+
+msgid "Tradução removida."
+msgstr "Tradução removida."
+
+msgid "Ativo"
+msgstr "Ativo"
+
+msgid "Documento “%(title)s” criado."
+msgstr "Documento “%(title)s” criado."
+
+msgid "Documento “%(title)s” remarcado."
+msgstr "Documento “%(title)s” remarcado."
+
+msgid "Artigo completo"
+msgstr "Artigo completo"
+
+msgid "Artigo com erros na validação"
+msgstr "Artigo com erros na validação"
+
+msgid "Tipos de referência"
+msgstr "Tipos de referência"
+
+msgid "Inclusão manual"
+msgstr "Inclusão manual"
+
+msgid "Equações, tabelas e imagens"
+msgstr "Equações, tabelas e imagens"
+
+msgid "DOCX fonte"
+msgstr "DOCX fonte"
+
+msgid "Gabarito XML SPS"
+msgstr "Gabarito XML SPS"
+
+msgid "Gabarito pacote SPS"
+msgstr "Gabarito pacote SPS"
+
+msgid "Texto do front"
+msgstr "Texto do front"
+
+msgid "Texto do body"
+msgstr "Texto do body"
+
+msgid "Texto das referências"
+msgstr "Texto das referências"
+
+msgid "Figura %(number)s"
+msgstr "Figura %(number)s"
+
+msgid "Exemplo %(number)s"
+msgstr "Exemplo %(number)s"
+
+msgid "Exemplos de marcação"
+msgstr "Exemplos de marcação"
+
+msgid "Marca o artigo inteiro, revê o que o modelo deixou em aberto e gera o pacote SPS. O XML e o zip SPS são o gabarito sem CRITICAL, ERROR ou WARNING."
+msgstr "Marca o artigo inteiro, revê o que o modelo deixou em aberto e gera o pacote SPS. O XML e o zip SPS são o gabarito sem CRITICAL, ERROR ou WARNING."
+
+msgid "O mesmo artigo com uma falha plantada: sem a data Accepted. O XML e o zip SPS são o gabarito depois de corrigir essa falha."
+msgstr "O mesmo artigo com uma falha plantada: sem a data Accepted. O XML e o zip SPS são o gabarito depois de corrigir essa falha."
+
+msgid "Duzentas referências fictícias, em dezesseis tipos SPS e oito estilos: Vancouver, APA, MLA, ABNT, Chicago, IEEE, Harvard e ISO 690. O XML e o zip SPS são o gabarito com o publication-type de cada uma."
+msgstr "Duzentas referências fictícias, em dezesseis tipos SPS e oito estilos: Vancouver, APA, MLA, ABNT, Chicago, IEEE, Harvard e ISO 690. O XML e o zip SPS são o gabarito com o publication-type de cada uma."
+
+msgid "Sem DOCX. Front, body e referências vêm dos arquivos de texto. As cinco figuras são as mesmas do artigo completo. O XML e o zip SPS são o gabarito sem CRITICAL, ERROR ou WARNING."
+msgstr "Sem DOCX. Front, body e referências vêm dos arquivos de texto. As cinco figuras são as mesmas do artigo completo. O XML e o zip SPS são o gabarito sem CRITICAL, ERROR ou WARNING."
+
+msgid "DOCX com cinco equações tipográficas, quatro tabelas densas e quatro figuras, para treinar a marcação de conteúdo complexo. O XML e o zip SPS são o gabarito sem CRITICAL, ERROR ou WARNING."
+msgstr "DOCX com cinco equações tipográficas, quatro tabelas densas e quatro figuras, para treinar a marcação de conteúdo complexo. O XML e o zip SPS são o gabarito sem CRITICAL, ERROR ou WARNING."

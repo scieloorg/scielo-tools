@@ -1,8 +1,9 @@
 from django.contrib import messages
+from django.db.models import Prefetch
 from django.http import HttpResponseRedirect
 from django.templatetags.static import static
 from django.urls import include, path, reverse
-from django.utils.html import format_html
+from django.utils.html import format_html, format_html_join
 from django.utils.translation import gettext_lazy as _
 from wagtail import hooks
 from wagtail.admin.menu import Menu, MenuItem, SubmenuMenuItem
@@ -31,7 +32,7 @@ from manuscript.models import (
 )
 from manuscript.services.intake import (
     ManuscriptIntakeError,
-    ingest_docx_into_manuscript,
+    mark_docx_into_manuscript,
 )
 from manuscript.services.marking_jobs import marking_status_payload
 from manuscript.services.workflow import current_step_url_name
@@ -55,7 +56,7 @@ class ManuscriptCreateView(CreateView):
         created = True
         if docx:
             try:
-                manuscript, extracted, created = ingest_docx_into_manuscript(
+                manuscript, extracted, created = mark_docx_into_manuscript(
                     manuscript, docx, user=self.request.user
                 )
             except ManuscriptIntakeError as exc:
@@ -99,7 +100,14 @@ class ManuscriptIndexView(IndexView):
         return (
             manuscripts_for_user(self.request.user)
             .select_related("source_document", "validation", "sps_package", "creator")
-            .prefetch_related("marking_runs", "references")
+            .prefetch_related(
+                "marking_runs",
+                "references",
+                Prefetch(
+                    "translations",
+                    queryset=Manuscript.objects.order_by("subarticle_id", "pk"),
+                ),
+            )
         )
 
     def get_header_buttons(self):
@@ -166,6 +174,21 @@ class ManuscriptCreatorColumn(Column):
             return "-"
         label = (creator.name or "").strip() or creator.get_full_name().strip()
         return label or creator.get_username()
+
+
+class ManuscriptTranslationsColumn(Column):
+    def get_value(self, instance):
+        links = []
+        for translation in instance.translations.all():
+            code = (translation.language or "").strip().upper()
+            if not code:
+                continue
+            links.append(
+                (reverse("manuscript_step_front", args=[translation.pk]), code)
+            )
+        if not links:
+            return ""
+        return format_html_join(", ", '<a href="{}">{}</a>', links)
 
 
 class ManuscriptSourceDocumentColumn(Column):
@@ -243,6 +266,7 @@ class ManuscriptViewSet(SnippetViewSet):
         ManuscriptSourceDocumentColumn("source_document", label=_("Source DOCX")),
         CatalogCodeColumn("article_type", ArticleType, label=_("Article type")),
         CatalogCodeColumn("language", OriginalLanguage, label=_("Original language")),
+        ManuscriptTranslationsColumn("translations", label=_("Translations")),
         "updated",
     )
     list_filter = ("status",)

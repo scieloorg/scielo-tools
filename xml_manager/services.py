@@ -3,6 +3,7 @@ import os
 import tempfile
 
 from django.utils import timezone
+from django.utils.translation import get_language
 
 from xml_manager import utils
 from xml_manager.forms import SPSPackageValidationForm
@@ -21,7 +22,8 @@ def run_sps_package_validation(validation_pk):
 
     try:
         zip_path = validation.package_document.file.path
-        rows, exceptions = utils.validate_zip(zip_path)
+        # mensagens e "guide" do packtools no idioma do usuário
+        rows, exceptions = utils.validate_zip(zip_path, language_code=get_language())
 
         with tempfile.TemporaryDirectory() as tmpdir:
             base_name = os.path.splitext(validation.package_document.title)[0]

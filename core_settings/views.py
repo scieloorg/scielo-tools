@@ -1,11 +1,10 @@
 from django.shortcuts import render
 from django.urls import reverse
 from wagtail.admin.auth import require_admin_access
-from wagtail.documents.permissions import (
-    permission_policy as document_permission_policy,
-)
-from wagtail.images.permissions import permission_policy as image_permission_policy
+from wagtail.documents import get_document_model
+from wagtail.images import get_image_model
 from wagtail.permission_policies.base import ModelPermissionPolicy
+from wagtail.permissions import policy_registry
 
 from manuscript.models import Manuscript, manuscripts_for_user
 from manuscript.services.workflow import current_step_url_name
@@ -21,6 +20,8 @@ def admin_search(request):
     manuscripts = []
     images = []
     documents = []
+    image_permission_policy = policy_registry.get_by_type(get_image_model())
+    document_permission_policy = policy_registry.get_by_type(get_document_model())
     show_manuscripts = ModelPermissionPolicy(Manuscript).user_has_any_permission(
         request.user, SEARCH_PERMISSIONS
     )

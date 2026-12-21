@@ -1,15 +1,18 @@
 import re
 
+from django.conf import settings
 from lxml import etree
 
 XLINK_NS = "http://www.w3.org/1999/xlink"
 MML_NS = "http://www.w3.org/1998/Math/MathML"
 XML_NS = "http://www.w3.org/XML/1998/namespace"
 XML_LANG = f"{{{XML_NS}}}lang"
-JATS_DOCTYPE = (
-    '<!DOCTYPE article PUBLIC "-//NLM//DTD JATS (Z39.96) Journal Publishing DTD '
-    'v1.1 20151215//EN" "JATS-journalpublishing1.dtd">'
-)
+
+
+def jats_doctype():
+    public = settings.JATS_DOCTYPE_PUBLIC
+    system = settings.JATS_DOCTYPE_SYSTEM
+    return f'<!DOCTYPE article PUBLIC "{public}" "{system}">'
 
 
 def drop_corresp(root):
@@ -49,7 +52,7 @@ def generate_xml_sps(
     back_xml,
     article_type="research-article",
     language=None,
-    specific_use="sps-1.10",
+    specific_use=None,
 ):
     front = parse_fragment(front_xml, ("front",))
     body = parse_fragment(body_xml, ("body",))
@@ -216,8 +219,8 @@ def generate_xml_sps(
         "article",
         attrib={
             "article-type": article_type or "research-article",
-            "dtd-version": "1.1",
-            "specific-use": specific_use or "sps-1.10",
+            "dtd-version": settings.JATS_DTD_VERSION,
+            "specific-use": specific_use or settings.SPS_SPECIFIC_USE,
             XML_LANG: xml_lang,
         },
         nsmap={"mml": MML_NS, "xlink": XLINK_NS},
@@ -231,6 +234,6 @@ def generate_xml_sps(
         xml_declaration=True,
         encoding="UTF-8",
         pretty_print=True,
-        doctype=JATS_DOCTYPE,
+        doctype=jats_doctype(),
     )
     return xml_bytes.decode("utf-8")
