@@ -18,11 +18,12 @@ from body.exceptions import (
 )
 from body.images import collect_image_hrefs
 from body.utils import body_from_docx_upload
+from users.permissions import IsNotTester
 
 
 class BodyViewSet(GenericViewSet):
     serializer_class = BodyMarkRequestSerializer
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAuthenticated, IsNotTester]
     parser_classes = [JSONParser, MultiPartParser, FormParser]
     http_method_names = [
         "get",
