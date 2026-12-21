@@ -13,6 +13,8 @@ from wagtail.admin.panels import FieldPanel
 from wagtail.images import get_image_model, get_image_model_string
 from wagtail.models import Collection, GroupCollectionPermission, Orderable
 
+from manuscript.document_groups import DocumentGroup
+
 
 class ArticleType(models.Model):
     code = models.CharField(_("Code"), max_length=64, unique=True)
@@ -94,6 +96,13 @@ class Manuscript(ClusterableModel):
         max_length=64,
         default="research-article",
         help_text=_("Closed list of SciELO PS 1.10 @article-type values."),
+    )
+    document_group = models.CharField(
+        _("Document group"),
+        max_length=16,
+        choices=DocumentGroup.choices,
+        default=DocumentGroup.FULL,
+        db_index=True,
     )
     language = models.CharField(
         _("Original language"),
