@@ -19,11 +19,12 @@ from front.exceptions import (
     FrontLlamaUnavailableError,
 )
 from front.utils import front_from_docx_upload
+from users.permissions import IsNotTester
 
 
 class FrontViewSet(GenericViewSet):
     serializer_class = FrontMarkRequestSerializer
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAuthenticated, IsNotTester]
     http_method_names = [
         "get",
         "post",
