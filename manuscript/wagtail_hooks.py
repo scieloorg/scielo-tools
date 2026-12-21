@@ -36,6 +36,7 @@ from manuscript.services.intake import (
 )
 from manuscript.services.marking_jobs import marking_status_payload
 from manuscript.services.workflow import current_step_url_name
+from users.testers import is_tester
 
 
 class ManuscriptCreateView(CreateView):
@@ -53,11 +54,16 @@ class ManuscriptCreateView(CreateView):
         manuscript.updated_by = self.request.user
         manuscript.status = ManuscriptStatus.DRAFT
         docx = form.cleaned_data.get("source_docx")
+        reference_xml = form.cleaned_data.get("reference_xml")
         created = True
         if docx:
             try:
                 manuscript, extracted, created = mark_docx_into_manuscript(
-                    manuscript, docx, user=self.request.user
+                    manuscript,
+                    docx,
+                    user=self.request.user,
+                    reference_xml=reference_xml,
+                    reference_xml_name=getattr(form, "reference_xml_name", ""),
                 )
             except ManuscriptIntakeError as exc:
                 messages.error(self.request, str(exc))
@@ -112,7 +118,9 @@ class ManuscriptIndexView(IndexView):
 
     def get_header_buttons(self):
         buttons = list(super().get_header_buttons())
-        if self.permission_policy.user_has_permission(self.request.user, "add"):
+        if self.permission_policy.user_has_permission(
+            self.request.user, "add"
+        ) and not is_tester(self.request.user):
             buttons.append(
                 HeaderButton(
                     _("Bulk upload"),
