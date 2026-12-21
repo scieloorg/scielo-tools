@@ -1,6 +1,5 @@
 WAGTAIL_MENU_GROUPS_ORDER = [
     "manuscript",
-    "simple_document",
     "sps_package_validation",
     "images",
     "documents",

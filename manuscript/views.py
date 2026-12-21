@@ -1,6 +1,7 @@
 import json
 import re
 from pathlib import Path
+from urllib.parse import urlencode
 
 from django.contrib import messages
 from django.core.exceptions import ValidationError as FormValidationError
@@ -19,6 +20,7 @@ from wagtail.admin.auth import require_admin_access
 from body.exceptions import BodyImageError
 from body.images import collect_image_assets
 from body.utils import expand_encoded_formulas
+from manuscript.document_groups import document_group_for
 from manuscript.forms import (
     BackStepForm,
     BodyStepForm,
@@ -27,6 +29,7 @@ from manuscript.forms import (
 )
 from manuscript.i18n import get_manuscript_js_i18n
 from manuscript.models import (
+    ArticleType,
     IncorporationStatus,
     Manuscript,
     ManuscriptFigureFile,
@@ -178,12 +181,64 @@ def _serialize_manuscript_figures(manuscript, request=None):
     return items
 
 
+def article_type_mosaic(request):
+    kinds = []
+    for item in ArticleType.objects.order_by("sort_order", "code"):
+        query = urlencode({"article_type": item.code})
+        kinds.append(
+            {
+                "name": item.name,
+                "description": item.description,
+                "url": f"{request.path}?{query}",
+            }
+        )
+    return kinds
+
+
+def chosen_article_type(request):
+    code = (
+        request.POST.get("article_type") or request.GET.get("article_type") or ""
+    ).strip()
+    if not code:
+        return None
+    return ArticleType.objects.filter(code=code).first()
+
+
 @require_admin_access
 @require_http_methods(["GET", "POST"])
 def bulk_upload(request):
     list_url = reverse("wagtailsnippets_manuscript_manuscript:list")
     is_ajax = request.headers.get("X-Requested-With") == "XMLHttpRequest" or (
         "application/json" in (request.headers.get("Accept") or "")
+    )
+    chosen = chosen_article_type(request)
+    breadcrumbs = [
+        {"url": reverse("wagtailadmin_home"), "label": _("Home")},
+        {"url": list_url, "label": _("Documentos")},
+        {"url": "", "label": _("Bulk upload")},
+    ]
+    if chosen is None and request.method == "GET":
+        return render(
+            request,
+            "wagtailadmin/manuscript/choose_type.html",
+            {
+                "article_types": article_type_mosaic(request),
+                "mosaic_title": _("Envio em lote de documentos"),
+                "header_title": _("Envio em lote de documentos"),
+                "page_title": _("Envio em lote de documentos"),
+                "header_icon": "manuscript",
+                "breadcrumbs_items": breadcrumbs,
+            },
+        )
+    if chosen is None:
+        msg = str(_("Selecione o tipo de documento."))
+        if is_ajax:
+            return JsonResponse({"success": False, "error_message": msg}, status=400)
+        messages.error(request, msg)
+        return redirect("manuscript_bulk_upload")
+    typed_url = (
+        f"{reverse('manuscript_bulk_upload')}?"
+        f"{urlencode({'article_type': chosen.code})}"
     )
     if request.method == "POST":
         files = request.FILES.getlist("files[]") or request.FILES.getlist("source_docx")
@@ -196,7 +251,7 @@ def bulk_upload(request):
                     {"success": False, "error_message": msg}, status=400
                 )
             messages.error(request, msg)
-            return redirect("manuscript_bulk_upload")
+            return redirect(typed_url)
 
         created_items = []
         errors = []
@@ -214,6 +269,8 @@ def bulk_upload(request):
                 package_name = "untitled"
             manuscript = Manuscript(
                 title=package_name,
+                article_type=chosen.code,
+                document_group=document_group_for(chosen.code),
                 creator=request.user,
                 updated_by=request.user,
                 status=ManuscriptStatus.DRAFT,
@@ -279,7 +336,7 @@ def bulk_upload(request):
                 % {"count": len(created_items)},
             )
             return redirect(list_url)
-        return redirect("manuscript_bulk_upload")
+        return redirect(typed_url)
 
     return render(
         request,
@@ -288,11 +345,8 @@ def bulk_upload(request):
             "header_title": _("Envio em lote de documentos"),
             "header_icon": "manuscript",
             "list_url": list_url,
-            "breadcrumbs_items": [
-                {"url": reverse("wagtailadmin_home"), "label": _("Home")},
-                {"url": list_url, "label": _("Documentos")},
-                {"url": "", "label": _("Bulk upload")},
-            ],
+            "upload_url": typed_url,
+            "breadcrumbs_items": breadcrumbs,
         },
     )
 

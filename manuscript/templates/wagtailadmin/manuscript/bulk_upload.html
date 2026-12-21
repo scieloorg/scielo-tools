@@ -14,7 +14,7 @@
 
             <form
                 id="manuscript-bulk-upload-form"
-                action="{% url 'manuscript_bulk_upload' %}"
+                action="{{ upload_url }}"
                 method="POST"
                 enctype="multipart/form-data"
                 novalidate
@@ -29,7 +29,7 @@
                         id="id_manuscript_bulk_files"
                         type="file"
                         name="files[]"
-                        data-url="{% url 'manuscript_bulk_upload' %}"
+                        data-url="{{ upload_url }}"
                         multiple
                         accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
                     >

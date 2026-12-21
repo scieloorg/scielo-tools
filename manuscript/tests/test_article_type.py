@@ -94,12 +94,15 @@ class ManuscriptArticleTypeAdminTests(TestCase):
         self.client.force_login(user)
 
     def test_create_page_renders_article_type_select(self):
-        response = self.client.get(reverse("wagtailsnippets_manuscript_manuscript:add"))
+        response = self.client.get(
+            reverse("wagtailsnippets_manuscript_manuscript:add")
+            + "?article_type=research-article"
+        )
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, 'name="article_type"')
         self.assertContains(response, "<select")
         self.assertContains(response, "research-article")
-        self.assertContains(response, "review-article")
+        self.assertNotContains(response, "review-article")
         self.assertNotContains(response, 'name="article_type" type="text"')
         self.assertContains(response, "SPS version")
         self.assertContains(response, "sps-1.10")

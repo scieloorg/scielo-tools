@@ -343,7 +343,7 @@ def manuscripts_editable_for_user(user):
 
 
 class SimpleDocument(Manuscript):
-    """Documento do Grupo B, listado no menu "Documentos simples"."""
+    """Documento do Grupo B."""
 
     class Meta:
         proxy = True
