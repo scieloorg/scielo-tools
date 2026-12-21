@@ -26,7 +26,7 @@ def classify_manuscripts(apps, schema_editor):
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("manuscript", "0013_manuscript_front_core_infos"),
+        ("manuscript", "0014_manuscript_translation"),
     ]
 
     operations = [

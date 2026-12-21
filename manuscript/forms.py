@@ -8,7 +8,13 @@ from body.images import collect_image_assets
 from body.utils import body_from_docx_upload
 from front.exceptions import FrontDocxError
 from front.utils import front_from_docx_upload
-from manuscript.models import ArticleType, Manuscript, OriginalLanguage
+from manuscript.document_groups import DocumentGroup, article_types_for
+from manuscript.models import (
+    ArticleType,
+    Manuscript,
+    OriginalLanguage,
+    SimpleDocument,
+)
 from reference.exceptions import DocxReferencesError
 from reference.utils.references import references_from_docx_upload
 
@@ -24,19 +30,48 @@ def validate_docx_file(upload):
     return upload
 
 
+DEFAULT_ARTICLE_TYPE = {
+    DocumentGroup.FULL: "research-article",
+    DocumentGroup.SIMPLE: "editorial",
+}
+
+
 class ManuscriptAdminForm(WagtailAdminModelForm):
+    # Grupo cujos tipos o formulário oferece. None: o grupo do documento
+    # em edição, ou todos os tipos quando o documento ainda não existe.
+    document_group = None
+
+    def get_document_group(self):
+        if self.document_group:
+            return self.document_group
+        instance = getattr(self, "instance", None)
+        if instance is not None and instance.pk:
+            return instance.document_group or None
+        return None
+
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         if "article_type" in self.fields:
+            group = self.get_document_group()
             article_types = ArticleType.objects.order_by("sort_order", "code")
+            if group:
+                other = (
+                    DocumentGroup.FULL
+                    if group == DocumentGroup.SIMPLE
+                    else DocumentGroup.SIMPLE
+                )
+                # Esconde só os tipos exclusivos do outro grupo: um tipo
+                # cadastrado fora da classificação aparece nos dois menus.
+                excluded = set(article_types_for(other)) - set(article_types_for(group))
+                article_types = article_types.exclude(code__in=excluded)
             self.fields["article_type"] = forms.ChoiceField(
                 label=self.fields["article_type"].label,
                 help_text=self.fields["article_type"].help_text,
                 choices=[(item.code, str(item)) for item in article_types],
                 initial=(
                     self.initial.get("article_type")
-                    or getattr(self.instance, "article_type", None)
-                    or "research-article"
+                    or (self.instance.pk and self.instance.article_type)
+                    or DEFAULT_ARTICLE_TYPE.get(group, "research-article")
                 ),
             )
         if "language" in self.fields:
@@ -60,6 +95,8 @@ class ManuscriptCreateForm(ManuscriptAdminForm):
         help_text=_("Optional. Extracts front, body and references sections."),
     )
 
+    document_group = DocumentGroup.FULL
+
     class Meta:
         model = Manuscript
         fields = ("title", "article_type", "language", "specific_use")
@@ -75,6 +112,23 @@ class ManuscriptCreateForm(ManuscriptAdminForm):
             document.collection = collection
         document.file.save(upload.name, upload, save=True)
         return document
+
+
+class SimpleDocumentAdminForm(ManuscriptAdminForm):
+    document_group = DocumentGroup.SIMPLE
+
+
+class SimpleDocumentCreateForm(ManuscriptCreateForm):
+    source_docx = forms.FileField(
+        label=_("Source DOCX"),
+        required=False,
+        help_text=_("Optional. Extracts the text, the notes and the references."),
+    )
+
+    document_group = DocumentGroup.SIMPLE
+
+    class Meta(ManuscriptCreateForm.Meta):
+        model = SimpleDocument
 
 
 class StepSourceForm(forms.Form):
