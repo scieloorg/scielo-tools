@@ -3,8 +3,9 @@ import re
 from pathlib import Path
 
 from django.contrib import messages
+from django.core.exceptions import PermissionDenied
 from django.core.exceptions import ValidationError as FormValidationError
-from django.http import FileResponse, HttpResponse, JsonResponse
+from django.http import FileResponse, Http404, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.template.loader import render_to_string
 from django.urls import reverse
@@ -29,6 +30,7 @@ from manuscript.i18n import get_manuscript_js_i18n
 from manuscript.models import (
     IncorporationStatus,
     Manuscript,
+    ManuscriptComparison,
     ManuscriptFigureFile,
     ManuscriptRole,
     ManuscriptStatus,
@@ -52,6 +54,11 @@ from manuscript.services.assembly import (
     refresh_assembled_xml,
     translation_subarticle_xml,
     withdraw_translation,
+)
+from manuscript.services.comparison import (
+    ComparisonError,
+    generate_comparison_report,
+    words,
 )
 from manuscript.services.figures import (
     delete_manuscript_figure,
@@ -98,6 +105,7 @@ from manuscript.services.workflow import (
     mark_ready,
     open_step,
 )
+from users.testers import is_tester
 from xml_manager.models import SPSPackageValidationStatus
 
 
@@ -107,6 +115,18 @@ def _manuscript_or_404(request, pk):
 
 def _original_or_404(request, pk):
     return get_object_or_404(manuscripts_for_user(request.user), pk=pk)
+
+
+def _deny_tester(request):
+    if is_tester(request.user):
+        raise PermissionDenied
+
+
+def _lock_source_for_tester(request, form):
+    if is_tester(request.user):
+        form.fields["source_text"].disabled = True
+        form.fields.pop("docx_file", None)
+    return form
 
 
 def _is_ajax(request):
@@ -136,6 +156,7 @@ _WIZARD_STEPS = {
     "xml": "manuscript_step_xml",
     "validate": "manuscript_step_validate",
     "package": "manuscript_step_package",
+    "comparison": "manuscript_step_comparison",
 }
 
 
@@ -181,6 +202,7 @@ def _serialize_manuscript_figures(manuscript, request=None):
 @require_admin_access
 @require_http_methods(["GET", "POST"])
 def bulk_upload(request):
+    _deny_tester(request)
     list_url = reverse("wagtailsnippets_manuscript_manuscript:list")
     is_ajax = request.headers.get("X-Requested-With") == "XMLHttpRequest" or (
         "application/json" in (request.headers.get("Accept") or "")
@@ -376,10 +398,11 @@ def _wizard_context(request, manuscript, step, form=None):
         for item in family
     ]
     used = {(item.language or "").strip() for item in family}
+    tester = is_tester(request.user)
     available_languages = [
         {"code": item.code, "label": labels[item.code]}
         for item in catalog
-        if item.code not in used
+        if item.code not in used and not tester
     ]
     translation_xml = ""
     if manuscript.role == ManuscriptRole.TRANSLATION:
@@ -419,6 +442,10 @@ def _wizard_context(request, manuscript, step, form=None):
             "uploadFailed": _("Falha no envio."),
         },
         "breadcrumbs_items": breadcrumbs,
+        "is_tester": tester,
+        "comparison": ManuscriptComparison.objects.filter(
+            manuscript=manuscript
+        ).first(),
     }
 
 
@@ -428,10 +455,13 @@ def step_front(request, pk):
     if manuscript.status == ManuscriptStatus.DRAFT:
         open_step(manuscript, ManuscriptStatus.FRONT, user=request.user)
 
-    form = FrontStepForm(
-        request.POST or None,
-        request.FILES or None,
-        initial={"source_text": manuscript.front_source_text},
+    form = _lock_source_for_tester(
+        request,
+        FrontStepForm(
+            request.POST or None,
+            request.FILES or None,
+            initial={"source_text": manuscript.front_source_text},
+        ),
     )
     if request.method == "POST":
         action = request.POST.get("action", "")
@@ -511,11 +541,16 @@ def step_front(request, pk):
 @require_admin_access
 def step_body(request, pk):
     manuscript = _manuscript_or_404(request, pk)
-    form = BodyStepForm(
-        request.POST or None,
-        request.FILES or None,
-        initial={"source_text": manuscript.body_source_text},
-        reserved_numbers=list(manuscript.figure_files.values_list("number", flat=True)),
+    form = _lock_source_for_tester(
+        request,
+        BodyStepForm(
+            request.POST or None,
+            request.FILES or None,
+            initial={"source_text": manuscript.body_source_text},
+            reserved_numbers=list(
+                manuscript.figure_files.values_list("number", flat=True)
+            ),
+        ),
     )
     if request.method == "POST":
         action = request.POST.get("action", "")
@@ -613,10 +648,13 @@ def step_body(request, pk):
 @require_admin_access
 def step_back(request, pk):
     manuscript = _manuscript_or_404(request, pk)
-    form = BackStepForm(
-        request.POST or None,
-        request.FILES or None,
-        initial={"source_text": manuscript.references_source_text},
+    form = _lock_source_for_tester(
+        request,
+        BackStepForm(
+            request.POST or None,
+            request.FILES or None,
+            initial={"source_text": manuscript.references_source_text},
+        ),
     )
     if request.method == "POST":
         action = request.POST.get("action", "")
@@ -737,6 +775,11 @@ def step_validate(request, pk):
                 messages.success(request, _("Validation completed."))
             except Exception as exc:
                 messages.error(request, str(exc))
+            if ManuscriptComparison.objects.filter(manuscript=manuscript).exists():
+                try:
+                    generate_comparison_report(manuscript)
+                except ComparisonError as exc:
+                    messages.warning(request, str(exc))
             return redirect("manuscript_step_validate", pk=pk)
         if action == "confirm":
             try:
@@ -925,6 +968,15 @@ def api_marking_status(request, pk):
 @require_POST
 def api_remark_reference(request, pk, ref_pk):
     manuscript = _manuscript_or_404(request, pk)
+    if is_tester(request.user):
+        ref = get_object_or_404(manuscript.references, pk=ref_pk)
+        citation = " ".join(words(ref.mixed_citation))
+        source = " ".join(words(manuscript.references_source_text))
+        if not citation or citation not in source:
+            return JsonResponse(
+                {"error": _("Only references from the DOCX can be marked.")},
+                status=403,
+            )
     try:
         ref = mark_single_reference(manuscript, ref_pk, user=request.user)
     except MarkingError as exc:
@@ -1072,6 +1124,7 @@ def api_publish(request, pk):
 @require_admin_access
 @require_http_methods(["GET", "POST"])
 def translations(request, pk):
+    _deny_tester(request)
     original = _original_or_404(request, pk)
     if request.method == "GET":
         return redirect("manuscript_step_front", pk=original.pk)
@@ -1113,6 +1166,7 @@ def translations(request, pk):
 @require_admin_access
 @require_POST
 def translation_incorporate(request, pk, translation_pk):
+    _deny_tester(request)
     original = _original_or_404(request, pk)
     translation = get_object_or_404(original.translations, pk=translation_pk)
     step = _posted_step(request)
@@ -1141,6 +1195,7 @@ def translation_incorporate(request, pk, translation_pk):
 @require_admin_access
 @require_POST
 def translation_withdraw(request, pk, translation_pk):
+    _deny_tester(request)
     original = _original_or_404(request, pk)
     translation = get_object_or_404(original.translations, pk=translation_pk)
     step = _posted_step(request)
@@ -1156,6 +1211,7 @@ def translation_withdraw(request, pk, translation_pk):
 @require_admin_access
 @require_POST
 def translation_remove(request, pk, translation_pk):
+    _deny_tester(request)
     original = _original_or_404(request, pk)
     translation = get_object_or_404(original.translations, pk=translation_pk)
     step = _posted_step(request)
@@ -1168,3 +1224,48 @@ def translation_remove(request, pk, translation_pk):
     translation.delete()
     messages.success(request, _("Tradução removida."))
     return redirect(_step_url(original, step))
+
+
+@require_admin_access
+@require_http_methods(["GET", "POST"])
+def step_comparison(request, pk):
+    manuscript = _manuscript_or_404(request, pk)
+    comparison = get_object_or_404(ManuscriptComparison, manuscript=manuscript)
+    if request.method == "POST":
+        try:
+            generate_comparison_report(manuscript)
+            messages.success(request, _("Comparison report generated."))
+        except ComparisonError as exc:
+            messages.error(request, str(exc))
+        return redirect("manuscript_step_comparison", pk=pk)
+    context = _wizard_context(request, manuscript, "comparison")
+    context["comparison"] = comparison
+    context["report"] = comparison.report or {}
+    context["diff_text"] = "\n".join(
+        (context["report"].get("diff") or {}).get("lines") or []
+    )
+    return render(request, "wagtailadmin/manuscript/step_comparison.html", context)
+
+
+@require_admin_access
+@require_GET
+def comparison_download(request, pk):
+    manuscript = _manuscript_or_404(request, pk)
+    comparison = get_object_or_404(ManuscriptComparison, manuscript=manuscript)
+    if not comparison.report:
+        raise Http404
+    payload = {
+        "manuscript_id": manuscript.pk,
+        "title": manuscript.title,
+        "reference_xml_name": comparison.reference_xml_name,
+        "docx_similarity": comparison.docx_similarity,
+        "report_generated_at": comparison.report_generated_at.isoformat()
+        if comparison.report_generated_at
+        else None,
+        "report": comparison.report,
+    }
+    response = JsonResponse(payload, json_dumps_params={"ensure_ascii": False})
+    response["Content-Disposition"] = content_disposition_header(
+        True, f"comparison-{manuscript.pk}.json"
+    )
+    return response
