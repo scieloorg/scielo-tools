@@ -109,6 +109,7 @@ def ingest_docx_into_manuscript(manuscript, docx, user=None, sync_metadata=True)
                 target.title = manuscript.title
             if sync_metadata:
                 target.article_type = manuscript.article_type
+                target.document_group = manuscript.document_group
                 target.language = manuscript.language
                 target.specific_use = manuscript.specific_use
             if user is not None:
