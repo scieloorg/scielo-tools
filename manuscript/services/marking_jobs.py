@@ -6,6 +6,7 @@ from django.contrib.auth import get_user_model
 from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
 
+from manuscript.document_groups import is_simple, required_related_article_type
 from manuscript.models import (
     Manuscript,
     ManuscriptMarkingPart,
@@ -201,7 +202,7 @@ def enqueue_body(manuscript, user=None, allow_queued=False):
     check_fn = _part_is_dispatched if allow_queued else part_is_active
     if check_fn(manuscript, ManuscriptMarkingPart.BODY):
         raise MarkingError(_("Body marking is already running"))
-    from body.tasks import mark_body_text
+    from body.tasks import mark_body_text, mark_simple_body_text
     from manuscript.tasks import fail_marking_run, persist_body_result
 
     run = prepare_run(manuscript, ManuscriptMarkingPart.BODY)
@@ -209,16 +210,23 @@ def enqueue_body(manuscript, user=None, allow_queued=False):
     image_hrefs = {
         str(item.number): item.href for item in manuscript.figure_files.all()
     }
+    kwargs = {
+        "text": text,
+        "language": manuscript.language or None,
+        "tables": manuscript.body_tables or None,
+        "figures": manuscript.body_figures or None,
+        "image_hrefs": image_hrefs or None,
+        "user_id": user_id,
+    }
+    task = mark_body_text
+    if is_simple(manuscript):
+        task = mark_simple_body_text
+        kwargs["require_related"] = bool(
+            required_related_article_type(manuscript.article_type)
+        )
     try:
-        async_result = mark_body_text.apply_async(
-            kwargs={
-                "text": text,
-                "language": manuscript.language or None,
-                "tables": manuscript.body_tables or None,
-                "figures": manuscript.body_figures or None,
-                "image_hrefs": image_hrefs or None,
-                "user_id": user_id,
-            },
+        async_result = task.apply_async(
+            kwargs=kwargs,
             link=persist_body_result.s(manuscript.pk, user_id),
             link_error=fail_marking_run.s(
                 manuscript_id=manuscript.pk,
