@@ -7,16 +7,24 @@ from unittest.mock import MagicMock, patch
 
 from django.contrib.auth import get_user_model
 from django.contrib.messages.storage.fallback import FallbackStorage
+from django.core.exceptions import ValidationError
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.http import Http404
 from django.test import RequestFactory, TestCase
 from django.utils import timezone
+from lxml import etree
 from wagtail.documents.models import Document
 
 from xml_manager.forms import SPSPackageValidationForm
 from xml_manager.models import SPSPackageValidation, SPSPackageValidationStatus
 from xml_manager.services import run_sps_package_validation
-from xml_manager.utils import FIELDNAMES, validate_zip, write_csv, write_exceptions_json
+from xml_manager.utils import (
+    FIELDNAMES,
+    _extract_journal_data,
+    validate_zip,
+    write_csv,
+    write_exceptions_json,
+)
 from xml_manager.views import revalidate_sps_package_pk
 
 User = get_user_model()
@@ -65,6 +73,49 @@ class SPSPackageValidationFormTests(TestCase):
             data={},
         )
         self.assertTrue(form.is_valid())
+
+    def test_rejects_empty_zip(self):
+        upload = SimpleUploadedFile("pkg.zip", b"", content_type="application/zip")
+        form = SPSPackageValidationForm(
+            files={"zip_upload": upload},
+            data={},
+        )
+        self.assertFalse(form.is_valid())
+        self.assertIn("zip_upload", form.errors)
+
+    def test_clean_zip_upload_rejects_zero_size(self):
+        upload = SimpleUploadedFile(
+            "pkg.zip",
+            make_minimal_sps_zip(),
+            content_type="application/zip",
+        )
+        upload.size = 0
+        form = SPSPackageValidationForm()
+        form.cleaned_data = {"zip_upload": upload}
+        with self.assertRaises(ValidationError):
+            form.clean_zip_upload()
+
+    def test_save_wagtail_document_creates_document(self):
+        upload = SimpleUploadedFile(
+            "pkg.zip",
+            make_minimal_sps_zip(),
+            content_type="application/zip",
+        )
+        document = SPSPackageValidationForm.save_wagtail_document(upload)
+        self.assertEqual(document.title, "pkg.zip")
+        stored_name = os.path.basename(document.file.name)
+        self.assertTrue(stored_name.startswith("pkg"))
+        self.assertTrue(stored_name.endswith(".zip"))
+
+    def test_save_wagtail_document_from_path_creates_document(self):
+        with tempfile.NamedTemporaryFile(suffix=".zip") as tmp:
+            tmp.write(make_minimal_sps_zip())
+            tmp.flush()
+            document = SPSPackageValidationForm.save_wagtail_document_from_path(
+                tmp.name, title="from-path.zip"
+            )
+        self.assertEqual(document.title, "from-path.zip")
+        self.assertTrue(Document.objects.filter(pk=document.pk).exists())
 
 
 class SPSPackageValidationDeleteTests(TestCase):
@@ -427,6 +478,66 @@ class ValidateZipTests(TestCase):
         self.assertEqual(rows, [])
         self.assertEqual(exceptions, [])
 
+    def test_skips_falsy_validation_results(self):
+        item = {
+            "title": "t",
+            "parent": "article",
+            "parent_id": None,
+            "parent_article_type": "research-article",
+            "item": "article-id",
+            "sub_item": None,
+            "validation_type": "format",
+            "response": "ERROR",
+            "expected_value": "doi",
+            "got_value": None,
+            "advice": "add doi",
+        }
+        with (
+            patch(
+                "xml_manager.utils.XMLWithPre.create",
+                return_value=iter([_mock_xml_with_pre()]),
+            ),
+            patch(
+                "xml_manager.utils.get_validation_results",
+                return_value=iter([None, {}, item]),
+            ),
+            patch("xml_manager.utils._extract_journal_data", return_value={}),
+        ):
+            rows, exceptions = validate_zip("fake.zip")
+        self.assertEqual(exceptions, [])
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]["advice"], "add doi")
+
+
+class ExtractJournalDataTests(TestCase):
+    def test_falls_back_to_publisher_name_xpath(self):
+        xmltree = etree.fromstring(
+            b"""
+            <article xml:lang="pt">
+              <front>
+                <journal-meta>
+                  <journal-title-group>
+                    <journal-title>Revista</journal-title>
+                  </journal-title-group>
+                </journal-meta>
+                <article-meta>
+                  <article-title>Titulo</article-title>
+                </article-meta>
+              </front>
+              <body>
+                <p><publisher-name>Editora Fallback</publisher-name></p>
+              </body>
+            </article>
+            """
+        )
+        with patch("xml_manager.utils.Publisher") as mock_publisher:
+            mock_publisher.return_value.publishers_names = []
+            data = _extract_journal_data(xmltree)
+        self.assertEqual(data["publisher_name_list"], ["Editora Fallback"])
+
+    def test_returns_empty_dict_when_extraction_fails(self):
+        self.assertEqual(_extract_journal_data(None), {})
+
 
 class WriteExceptionsJsonTests(TestCase):
     def test_creates_file(self):
@@ -565,6 +676,9 @@ class RunSPSPackageValidationTests(TestCase):
         self.assertTrue(Document.objects.filter(pk=old_doc_pk).exists())
         self.assertEqual(self.validation.validation_document.pk, old_doc_pk)
         self.assertTrue(os.path.exists(self.validation.validation_document.file.path))
+
+    def test_missing_validation_returns_false(self):
+        self.assertFalse(run_sps_package_validation(99999))
 
     def test_validate_zip_still_runs_when_package_has_translation_figure(self):
         buffer = io.BytesIO()

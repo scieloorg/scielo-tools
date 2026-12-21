@@ -33,12 +33,8 @@ def _docx_bytes():
 class TranslationApiTests(TestCase):
     def setUp(self):
         user_model = get_user_model()
-        self.owner = user_model.objects.create_user(
-            username="owner", password="secret"
-        )
-        self.other = user_model.objects.create_user(
-            username="other", password="secret"
-        )
+        self.owner = user_model.objects.create_user(username="owner", password="secret")
+        self.other = user_model.objects.create_user(username="other", password="secret")
         self.original = Manuscript.objects.create(
             title="Original",
             creator=self.owner,
@@ -157,8 +153,7 @@ class TranslationApiTests(TestCase):
         self.assertEqual(canonical.status_code, 200)
         self.assertIn(b"<sub-article", canonical.content)
         autonomous = self.client.get(
-            f"/api/v1/manuscripts/{self.original.pk}/translations/"
-            f"{translation.pk}/xml/"
+            f"/api/v1/manuscripts/{self.original.pk}/translations/{translation.pk}/xml/"
         )
         self.assertIn(b"<article", autonomous.content)
         self.assertIn(b"<ref-list>", autonomous.content)

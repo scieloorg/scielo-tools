@@ -318,3 +318,291 @@ def test_reuses_and_incorporates_when_translation_xml_is_complete(tmp_path):
     assert translation.incorporation_status == IncorporationStatus.INCORPORATED
     assert translation.incorporate_requested is False
     assert Manuscript.objects.filter(role=ManuscriptRole.ORIGINAL).count() == 1
+
+
+@pytest.mark.django_db
+def test_marks_translation_when_original_already_exists(tmp_path):
+    original_path = tmp_path / "orig.docx"
+    translation_path = tmp_path / "tr.docx"
+    original_path.write_bytes(b"pt-docx")
+    translation_path.write_bytes(b"en-docx")
+    original = Manuscript.objects.create(
+        title="Original",
+        role=ManuscriptRole.ORIGINAL,
+        language="pt",
+        source_document=_source(original_path.name, original_path.read_bytes()),
+        assembled_xml="<article/>",
+    )
+    stdout = StringIO()
+    with (
+        patch(
+            f"{COMMAND}.mark_article",
+            side_effect=AssertionError("should not ingest both"),
+        ),
+        patch(
+            f"{COMMAND}.mark_translation_docx",
+            side_effect=lambda original, language, docx, incorporate=False: (
+                Manuscript.objects.create(
+                    title="English",
+                    role=ManuscriptRole.TRANSLATION,
+                    language=language,
+                    source_manuscript=original,
+                    assembled_xml="<article/>",
+                )
+            ),
+        ) as mock_translation,
+        _no_wait(),
+    ):
+        call_command(
+            "mark_article",
+            language="pt",
+            docx=str(original_path),
+            translation_language="en",
+            translation_docx=str(translation_path),
+            stdout=stdout,
+        )
+    mock_translation.assert_called_once()
+    created = original.translations.get(language="en")
+    assert stdout.getvalue().strip() == f"{original.pk} {created.pk}"
+
+
+@pytest.mark.django_db
+def test_marks_article_when_original_is_missing(tmp_path):
+    original = Manuscript.objects.create(
+        title="orig",
+        role=ManuscriptRole.ORIGINAL,
+        language="pt",
+        assembled_xml="<article/>",
+    )
+    translation = Manuscript.objects.create(
+        title="tr",
+        role=ManuscriptRole.TRANSLATION,
+        language="en",
+        source_manuscript=original,
+        assembled_xml="<article/>",
+    )
+    stdout = StringIO()
+    with patch(
+        f"{COMMAND}.mark_article",
+        return_value=(original, translation),
+    ) as mock_article:
+        call_command(
+            "mark_article",
+            language="pt",
+            docx=str(tmp_path / "missing-orig.docx"),
+            translation_language="en",
+            translation_docx=str(tmp_path / "missing-tr.docx"),
+            stdout=stdout,
+        )
+    mock_article.assert_called_once()
+    assert stdout.getvalue().strip() == f"{original.pk} {translation.pk}"
+
+
+@pytest.mark.django_db
+def test_intake_error_becomes_command_error():
+    from manuscript.services.intake import ManuscriptIntakeError
+
+    with patch(
+        f"{COMMAND}.mark_article",
+        side_effect=ManuscriptIntakeError("bad docx"),
+    ):
+        with pytest.raises(CommandError, match="bad docx"):
+            call_command(
+                "mark_article",
+                language="pt",
+                docx="missing.docx",
+                translation_language="en",
+                translation_docx="missing-en.docx",
+            )
+
+
+@pytest.mark.django_db
+def test_incomplete_assembly_error_is_swallowed():
+    from manuscript.services.assembly import AssemblyError
+
+    original = Manuscript.objects.create(
+        title="orig",
+        role=ManuscriptRole.ORIGINAL,
+        language="pt",
+        assembled_xml=sample_article_xml(language="pt"),
+    )
+    translation = Manuscript.objects.create(
+        title="tr",
+        role=ManuscriptRole.TRANSLATION,
+        language="en",
+        source_manuscript=original,
+        assembled_xml=sample_article_xml(language="en", title="English"),
+        incorporate_requested=False,
+        subarticle_id="S1",
+    )
+    with (
+        patch(
+            f"{COMMAND}.mark_article",
+            return_value=(original, translation),
+        ),
+        patch(
+            f"{COMMAND}.incorporate_translation",
+            side_effect=AssemblyError("Translation article XML is incomplete."),
+        ),
+        _no_wait(),
+    ):
+        call_command(
+            "mark_article",
+            language="pt",
+            docx="original.docx",
+            translation_language="en",
+            translation_docx="translation.docx",
+            incorporate=True,
+        )
+    original.refresh_from_db()
+    assert "<sub-article" not in (original.assembled_xml or "")
+
+
+@pytest.mark.django_db
+def test_non_incomplete_assembly_error_becomes_command_error():
+    from manuscript.services.assembly import AssemblyError
+
+    original = Manuscript.objects.create(
+        title="orig",
+        role=ManuscriptRole.ORIGINAL,
+        language="pt",
+        assembled_xml=sample_article_xml(language="pt"),
+    )
+    translation = Manuscript.objects.create(
+        title="tr",
+        role=ManuscriptRole.TRANSLATION,
+        language="en",
+        source_manuscript=original,
+        assembled_xml=sample_article_xml(language="en", title="English"),
+        subarticle_id="S1",
+    )
+    with (
+        patch(
+            f"{COMMAND}.mark_article",
+            return_value=(original, translation),
+        ),
+        patch(
+            f"{COMMAND}.incorporate_translation",
+            side_effect=AssemblyError("Parent XML cannot be updated."),
+        ),
+    ):
+        with pytest.raises(CommandError, match="Parent XML cannot be updated"):
+            call_command(
+                "mark_article",
+                language="pt",
+                docx="original.docx",
+                translation_language="en",
+                translation_docx="translation.docx",
+                incorporate=True,
+            )
+
+
+@pytest.mark.django_db
+def test_language_mismatch_reassembles_translation():
+    original = Manuscript.objects.create(
+        title="orig",
+        role=ManuscriptRole.ORIGINAL,
+        language="pt",
+        assembled_xml=sample_article_xml(language="pt"),
+    )
+    translation = Manuscript.objects.create(
+        title="tr",
+        role=ManuscriptRole.TRANSLATION,
+        language="en",
+        source_manuscript=original,
+        assembled_xml=sample_article_xml(language="pt", title="Wrong lang"),
+        subarticle_id="S1",
+    )
+    with (
+        patch(
+            f"{COMMAND}.mark_article",
+            return_value=(original, translation),
+        ),
+        patch(
+            f"{COMMAND}.assemble_manuscript_xml",
+            side_effect=lambda manuscript: manuscript,
+        ) as mock_assemble,
+        patch(f"{COMMAND}._article_is_complete", return_value=False),
+    ):
+        call_command(
+            "mark_article",
+            language="pt",
+            docx="original.docx",
+            translation_language="en",
+            translation_docx="translation.docx",
+            incorporate=True,
+        )
+    mock_assemble.assert_called_once()
+
+
+@pytest.mark.django_db
+def test_output_timeout_when_xml_has_no_subarticle(tmp_path):
+    original = Manuscript.objects.create(
+        title="orig",
+        role=ManuscriptRole.ORIGINAL,
+        language="pt",
+        assembled_xml="<article><front/></article>",
+    )
+    translation = Manuscript.objects.create(
+        title="tr",
+        role=ManuscriptRole.TRANSLATION,
+        language="en",
+        source_manuscript=original,
+        assembled_xml=sample_article_xml(language="en", title="English"),
+        incorporate_requested=True,
+        subarticle_id="S1",
+    )
+    destination = tmp_path / "out.xml"
+    with (
+        patch(
+            f"{COMMAND}.mark_article",
+            return_value=(original, translation),
+        ),
+        patch(f"{COMMAND}._article_is_complete", return_value=False),
+        patch(f"{COMMAND}.time.monotonic", side_effect=[0, 10**9]),
+        _no_wait(),
+    ):
+        with pytest.raises(CommandError, match="celeryworker ou Ollama") as caught:
+            call_command(
+                "mark_article",
+                language="pt",
+                docx="original.docx",
+                translation_language="en",
+                translation_docx="translation.docx",
+                incorporate=True,
+                output=str(destination),
+            )
+    assert "sub-article" in str(caught.value)
+    assert not destination.exists()
+
+
+@pytest.mark.django_db
+def test_invalid_translation_xml_is_treated_as_incomplete():
+    original = Manuscript.objects.create(
+        title="orig",
+        role=ManuscriptRole.ORIGINAL,
+        language="pt",
+        assembled_xml="<article/>",
+    )
+    translation = Manuscript.objects.create(
+        title="tr",
+        role=ManuscriptRole.TRANSLATION,
+        language="en",
+        source_manuscript=original,
+        assembled_xml="<article>",
+        subarticle_id="S1",
+    )
+    with patch(
+        f"{COMMAND}.mark_article",
+        return_value=(original, translation),
+    ):
+        call_command(
+            "mark_article",
+            language="pt",
+            docx="original.docx",
+            translation_language="en",
+            translation_docx="translation.docx",
+            incorporate=True,
+        )
+    original.refresh_from_db()
+    assert "<sub-article" not in (original.assembled_xml or "")

@@ -745,3 +745,195 @@ def test_reference_create_view_form_valid_from_docx(monkeypatch):
     assert Reference.objects.count() == 2
     assert all(ref.status == ReferenceStatus.READY for ref in Reference.objects.all())
     assert all(ref.element_citation.exists() for ref in Reference.objects.all())
+
+
+def test_parse_marked_choice_invalid_embedded_json_returns_raw():
+    marked = parse_marked_choice("prefix {not-json} suffix")
+    assert marked == {"raw": "prefix {not-json} suffix"}
+
+
+def test_extract_doi_uri_and_vol_num_empty_inputs():
+    from reference.data_utils import (
+        extract_doi_from_text,
+        extract_uri_from_text,
+        extract_vol_num_from_text,
+        normalize_uri,
+    )
+
+    assert extract_doi_from_text("") is None
+    assert extract_doi_from_text(None) is None
+    assert normalize_uri(None) is None
+    assert extract_uri_from_text("") is None
+    assert extract_vol_num_from_text("") == {}
+    assert extract_vol_num_from_text("Journal, issue 12, 2020") == {"num": 12}
+
+
+def test_enrich_marked_normalizes_doi_and_existing_uri():
+    from reference.data_utils import enrich_marked_from_citation, marked_gained_fields
+
+    enriched = enrich_marked_from_citation(
+        {
+            "reftype": "journal",
+            "doi": "https://doi.org/10.1000/xyz",
+            "uri": "https://example.org/paper.",
+        },
+        "Citation without extra identifiers",
+    )
+    assert enriched["doi"] == "10.1000/xyz"
+    assert enriched["uri"] == "https://example.org/paper"
+
+    webpage = enrich_marked_from_citation(
+        {"reftype": "webpage", "doi": "10.1000/web", "source": "Page"},
+        "See http://dx.doi.org/10.18542/ethnoscientia.v0i0.10245",
+    )
+    assert webpage["doi"] == "10.1000/web"
+    assert "uri" not in webpage
+
+    assert enrich_marked_from_citation("raw", "Citation") == "raw"
+    assert marked_gained_fields("before", {"doi": "10.1/x"}) is False
+    assert marked_gained_fields({"reftype": "journal"}, {"reftype": "book"}) is True
+    assert (
+        marked_gained_fields(
+            {"uri": "https://doi.org/10.1000/xyz"},
+            {"doi": "10.1000/xyz"},
+        )
+        is True
+    )
+
+
+def test_append_doi_and_num_pages_skip_empty_values():
+    from reference.data_utils import append_doi, append_num_pages
+
+    doi_root = etree.Element("element-citation")
+    append_doi(doi_root, "   ")
+    assert doi_root.find("pub-id") is None
+
+    pages_root = etree.Element("element-citation")
+    append_num_pages(pages_root, "   ")
+    assert pages_root.find("size") is None
+
+
+def test_get_xml_remaining_optional_fields():
+    book = get_xml(
+        json.dumps(
+            {
+                "reftype": "book",
+                "source": "Soil biology",
+                "num_pages": "320 p.",
+            }
+        )
+    )
+    assert book.find("size").text == "320"
+
+    confproc = get_xml(
+        json.dumps(
+            {
+                "reftype": "confproc",
+                "title": "IGARSS",
+                "pages": "1375-1377",
+            }
+        )
+    )
+    assert confproc.find("size").text == "1375"
+
+    data = get_xml(
+        json.dumps(
+            {
+                "reftype": "data",
+                "title": "Dataset",
+                "location": "Sao Paulo",
+            }
+        )
+    )
+    assert data.find("publisher-loc").text == "Sao Paulo"
+
+    webpage = get_xml(
+        json.dumps(
+            {
+                "reftype": "webpage",
+                "title": "Home",
+                "access_id": "ark:/123",
+            }
+        )
+    )
+    assert webpage.find("comment").text == "ark:/123"
+
+    thesis = get_xml(
+        json.dumps(
+            {
+                "reftype": "thesis",
+                "title": "Thesis",
+                "doi": "10.1000/thesis",
+            }
+        )
+    )
+    assert thesis.find("pub-id").text == "10.1000/thesis"
+
+    journal = get_xml(
+        json.dumps(
+            {
+                "reftype": "journal",
+                "title": "Paper",
+                "source": "Nature",
+                "uri": "https://example.org/paper",
+            }
+        )
+    )
+    assert journal.find("ext-link").text == "https://example.org/paper"
+
+
+def test_build_ref_list_extracts_numeric_label():
+    xml_text = build_ref_list(
+        [
+            {
+                "mixed_citation": "1. Smith J. Nature. 2024.",
+                "data": (
+                    '<element-citation publication-type="journal">'
+                    "<article-title>Nature paper</article-title>"
+                    "</element-citation>"
+                ),
+            }
+        ]
+    )
+    root = etree.fromstring(xml_text.encode("utf-8"))
+    ref = root.find("ref")
+    assert ref.find("label").text == "1"
+    assert ref.find("mixed-citation").text == "Smith J. Nature. 2024."
+
+
+@pytest.mark.django_db
+def test_resolve_references_result_reports_progress(monkeypatch):
+    def fake_mark_texts(texts, on_progress=None):
+        if on_progress is not None:
+            on_progress(len(texts), len(texts))
+        return [json.dumps({"reftype": "journal", "title": text}) for text in texts]
+
+    monkeypatch.setattr("reference.data_utils.mark_reference_texts", fake_mark_texts)
+    progress = []
+    results = resolve_references_result(
+        ["Progress Ref A"],
+        on_progress=lambda done, total: progress.append((done, total)),
+    )
+    assert results[0]["data"]["title"] == "Progress Ref A"
+    assert progress[-1] == (1, 1)
+
+    cached = []
+    resolve_references_result(
+        ["Progress Ref A"],
+        on_progress=lambda done, total: cached.append((done, total)),
+    )
+    assert cached == [(1, 1)]
+
+
+@pytest.mark.django_db
+def test_get_reference_reraises_unexpected_error(monkeypatch):
+    monkeypatch.setattr(
+        "reference.data_utils.mark_references",
+        lambda _block: (_ for _ in ()).throw(RuntimeError("boom")),
+    )
+    reference = Reference.objects.create(
+        mixed_citation="Broken Ref",
+        status=ReferenceStatus.CREATING,
+    )
+    with pytest.raises(RuntimeError, match="boom"):
+        get_reference(reference.id)

@@ -191,6 +191,175 @@ def test_marking_raises_llama_unavailable(monkeypatch):
         list(mark_reference("Ref A"))
 
 
+def test_reference_targets_scielo_when_local_disabled(settings):
+    from reference.marking import _reference_targets
+
+    settings.REFERENCE_ENABLED = False
+    settings.REFERENCE_REMOTE_ENABLED = True
+    settings.REFERENCE_REMOTE_URL = ""
+    assert _reference_targets() == ["scielo"]
+
+
+def test_reference_targets_raise_when_disabled(settings):
+    from reference.exceptions import ReferenceLlamaDisabledError
+    from reference.marking import _reference_targets
+
+    settings.REFERENCE_ENABLED = False
+    settings.REFERENCE_REMOTE_ENABLED = False
+    with pytest.raises(ReferenceLlamaDisabledError, match="disabled"):
+        _reference_targets()
+
+
+def test_collect_raises_when_llama_returns_empty_content(monkeypatch):
+    from reference.exceptions import ReferenceLlamaUnavailableError
+
+    class EmptyProviderStub:
+        def run(self, _reference_text):
+            return {"choices": [{"message": {"content": "   "}}]}
+
+    monkeypatch.setattr(
+        "reference.marking.get_provider",
+        lambda *a, **k: EmptyProviderStub(),
+    )
+
+    from reference.marking import mark_reference
+
+    with pytest.raises(ReferenceLlamaUnavailableError, match="empty content"):
+        list(mark_reference("Ref A"))
+
+
+def test_collect_raises_primary_error_when_all_targets_fail(monkeypatch, settings):
+    from reference.exceptions import ReferenceLlamaUnavailableError
+
+    settings.REFERENCE_ENABLED = True
+    settings.REFERENCE_REMOTE_ENABLED = True
+    settings.REFERENCE_REMOTE_URL = "http://scielo.example:11434"
+
+    def raise_unavailable(*_args, **_kwargs):
+        raise ReferenceLlamaUnavailableError("both endpoints down")
+
+    monkeypatch.setattr("reference.marking.get_provider", raise_unavailable)
+
+    from reference.marking import mark_reference
+
+    with pytest.raises(ReferenceLlamaUnavailableError, match="both endpoints down"):
+        list(mark_reference("Ref A"))
+
+
+def test_mark_reference_texts_empty_returns_empty_list():
+    from reference.marking import mark_reference_texts
+
+    assert mark_reference_texts([]) == []
+
+
+def test_mark_reference_texts_single_reports_progress(monkeypatch, settings):
+    settings.REFERENCE_BATCH_SIZE = 10
+
+    monkeypatch.setattr(
+        "reference.marking.get_provider", lambda *a, **k: HttpProviderStub()
+    )
+
+    from reference.marking import mark_reference_texts
+
+    progress = []
+    result = mark_reference_texts(
+        ["Only one"],
+        on_progress=lambda done, total: progress.append((done, total)),
+    )
+
+    assert progress == [(0, 1), (1, 1)]
+    assert json.loads(result[0])["title"] == "Remote"
+
+
+def test_mark_reference_texts_accepts_batch_list_payload(monkeypatch, settings):
+    settings.REFERENCE_BATCH_SIZE = 10
+
+    class ListBatchStub:
+        def run(self, _text):
+            return {
+                "choices": [
+                    {
+                        "message": {
+                            "content": json.dumps(
+                                [
+                                    {"reftype": "journal", "title": "A"},
+                                    {"reftype": "journal", "title": "B"},
+                                ]
+                            )
+                        }
+                    }
+                ]
+            }
+
+    monkeypatch.setattr(
+        "reference.marking.get_provider",
+        lambda *a, **k: ListBatchStub(),
+    )
+
+    from reference.marking import mark_reference_texts
+
+    result = mark_reference_texts(["Ref A", "Ref B"])
+    assert [json.loads(item)["title"] for item in result] == ["A", "B"]
+
+
+def test_mark_reference_texts_falls_back_on_invalid_batch_json(monkeypatch, settings):
+    settings.REFERENCE_BATCH_SIZE = 10
+
+    class InvalidThenSingleStub:
+        def __init__(self, messages, response_format, **_kwargs):
+            self.response_format = response_format
+
+        def run(self, text):
+            schema = (
+                self.response_format.get("schema", {}) if self.response_format else {}
+            )
+            if isinstance(schema.get("properties"), dict) and "results" in schema.get(
+                "properties", {}
+            ):
+                return {"choices": [{"message": {"content": "not-json"}}]}
+            return {
+                "choices": [
+                    {
+                        "message": {
+                            "content": json.dumps({"reftype": "journal", "title": text})
+                        }
+                    }
+                ]
+            }
+
+    monkeypatch.setattr(
+        "reference.marking.get_provider",
+        lambda *a, **k: InvalidThenSingleStub(*a, **k),
+    )
+
+    from reference.marking import mark_reference_texts
+
+    progress = []
+    result = mark_reference_texts(
+        ["Ref A", "Ref B"],
+        on_progress=lambda done, total: progress.append((done, total)),
+    )
+
+    assert [json.loads(item)["title"] for item in result] == ["Ref A", "Ref B"]
+    assert progress[-1] == (2, 2)
+
+
+def test_mark_reference_texts_reraises_llama_error_on_batch(monkeypatch, settings):
+    from reference.exceptions import ReferenceLlamaUnavailableError
+
+    settings.REFERENCE_BATCH_SIZE = 10
+
+    def raise_unavailable(*_args, **_kwargs):
+        raise ReferenceLlamaUnavailableError("batch down")
+
+    monkeypatch.setattr("reference.marking.get_provider", raise_unavailable)
+
+    from reference.marking import mark_reference_texts
+
+    with pytest.raises(ReferenceLlamaUnavailableError, match="batch down"):
+        mark_reference_texts(["Ref A", "Ref B"])
+
+
 def test_prompt_instructs_skip_for_figures():
     from reference.prompts import (
         BATCH_RESPONSE_FORMAT,

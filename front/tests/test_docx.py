@@ -9,7 +9,19 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from lxml import etree
 from rest_framework.test import APIClient
 
-from front.utils import document_counts, extract_front_section, read_docx_document
+from front.exceptions import FrontDocxError
+from front.utils import (
+    ITALIC_CLOSE,
+    ITALIC_OPEN,
+    M_NS,
+    W_NS,
+    document_counts,
+    extract_front_section,
+    extract_text_from_docx,
+    front_from_docx_upload,
+    paragraph_text,
+    read_docx_document,
+)
 
 
 def make_docx_bytes(paragraphs, header_paragraphs=None):
@@ -406,3 +418,83 @@ def test_api_docx_rejects_empty_file():
         format="multipart",
     )
     assert response.status_code == 400
+
+
+def test_paragraph_text_marks_italic_and_skips_empty_runs():
+    xml = (
+        f'<w:p xmlns:w="{W_NS}">'
+        "<w:r><w:t></w:t></w:r>"
+        "<w:r><w:rPr><w:i/></w:rPr><w:t>Genus</w:t></w:r>"
+        "<w:r><w:t> species</w:t></w:r>"
+        '<w:r><w:rPr><w:i w:val="false"/></w:rPr><w:t> extra</w:t></w:r>'
+        "<w:r><w:rPr><w:i/></w:rPr><w:t>italic-end</w:t></w:r>"
+        "</w:p>"
+    )
+    text = paragraph_text(etree.fromstring(xml.encode("utf-8")))
+    assert text == (
+        f"{ITALIC_OPEN}Genus{ITALIC_CLOSE} species extra"
+        f"{ITALIC_OPEN}italic-end{ITALIC_CLOSE}"
+    )
+
+
+def test_read_docx_document_skips_non_xml_and_empty_header_parts(tmp_path):
+    path = tmp_path / "article.docx"
+    document_xml = (
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        f'<w:document xmlns:w="{W_NS}">'
+        "<w:body><w:p><w:r><w:t>Título</w:t></w:r></w:p></w:body>"
+        "</w:document>"
+    )
+    header_xml = (
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        f'<w:hdr xmlns:w="{W_NS}">'
+        "<w:p></w:p>"
+        "<w:p><w:r><w:t>Volume: 41</w:t></w:r></w:p>"
+        "</w:hdr>"
+    )
+    with zipfile.ZipFile(path, "w") as archive:
+        archive.writestr("word/document.xml", document_xml)
+        archive.writestr("word/header1.xml", header_xml)
+        archive.writestr("word/header1.bin", b"skip-me")
+        archive.writestr("word/media/image1.png", b"png")
+    text, _root = read_docx_document(path)
+    assert text.splitlines()[0] == "Volume: 41"
+    assert extract_text_from_docx(path) == text
+
+
+def test_document_counts_equations_from_omath_without_labels():
+    xml = (
+        f'<w:document xmlns:w="{W_NS}" xmlns:m="{M_NS}">'
+        "<w:body>"
+        "<w:p><m:oMath><m:r><m:t>x</m:t></m:r></m:oMath></w:p>"
+        "<w:p><w:r><w:t>labeled</w:t></w:r><m:oMath/></w:p>"
+        "</w:body></w:document>"
+    )
+    root = etree.fromstring(xml.encode("utf-8"))
+    counts = document_counts("Title\nIntroduction\nBody", xml_root=root)
+    assert counts["equation_count"] == "1"
+
+
+def test_extract_front_section_skips_blank_lines_in_back_matter():
+    text = (
+        "Título\nIntroduction\nBody\n"
+        "Correspondence to\n\nBelém, PA\n\n"
+        "Acknowledgments\n\nFAPESP 1\n\n"
+        "Authors' Contribution\n\nX wrote the draft\n"
+    )
+    front = extract_front_section(text)
+    assert "FAPESP 1" in front
+    assert "X wrote the draft" in front
+    assert "Belém, PA" in front
+
+
+def test_front_from_docx_upload_rejects_unreadable_file():
+    uploaded = SimpleUploadedFile("article.docx", b"not-a-zip")
+    with pytest.raises(FrontDocxError, match="Could not read DOCX file"):
+        front_from_docx_upload(uploaded)
+
+
+def test_front_from_docx_upload_rejects_missing_front_section():
+    uploaded = SimpleUploadedFile("article.docx", make_docx_bytes(["   "]))
+    with pytest.raises(FrontDocxError, match="No front section found in DOCX"):
+        front_from_docx_upload(uploaded)

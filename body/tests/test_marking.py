@@ -1,5 +1,12 @@
 import json
 
+import pytest
+
+from body.exceptions import (
+    BodyLlamaDisabledError,
+    BodyLlamaMisconfiguredError,
+    BodyLlamaUnavailableError,
+)
 from body.marking import mark_body
 from body.utils import (
     apply_body_rules,
@@ -205,3 +212,39 @@ def test_apply_body_rules_enriches_tail_sections():
     assert "parts" not in marked["sections"][0]["content"][0]
     assert marked["sections"][1]["sec_type"] == "data-availability"
     assert marked["sections"][1]["specific_use"] == "data-available-upon-request"
+
+
+def test_mark_body_wraps_unexpected_error(monkeypatch):
+    def boom(messages, response_format, max_tokens=4000):
+        raise RuntimeError("provider exploded")
+
+    monkeypatch.setattr("body.marking.get_provider", boom)
+    with pytest.raises(BodyLlamaUnavailableError, match="unexpected error"):
+        mark_body("Introduction\nText unique wrap.")
+
+
+def test_mark_body_reraises_disabled_error(monkeypatch):
+    def boom(messages, response_format, max_tokens=4000):
+        raise BodyLlamaDisabledError("disabled")
+
+    monkeypatch.setattr("body.marking.get_provider", boom)
+    with pytest.raises(BodyLlamaDisabledError, match="disabled"):
+        mark_body("Introduction\nText unique disabled.")
+
+
+def test_mark_body_reraises_misconfigured_error(monkeypatch):
+    def boom(messages, response_format, max_tokens=4000):
+        raise BodyLlamaMisconfiguredError("missing url")
+
+    monkeypatch.setattr("body.marking.get_provider", boom)
+    with pytest.raises(BodyLlamaMisconfiguredError, match="missing url"):
+        mark_body("Introduction\nText unique misconfigured.")
+
+
+def test_mark_body_reraises_unavailable_error(monkeypatch):
+    def boom(messages, response_format, max_tokens=4000):
+        raise BodyLlamaUnavailableError("down")
+
+    monkeypatch.setattr("body.marking.get_provider", boom)
+    with pytest.raises(BodyLlamaUnavailableError, match="down"):
+        mark_body("Introduction\nText unique unavailable.")
