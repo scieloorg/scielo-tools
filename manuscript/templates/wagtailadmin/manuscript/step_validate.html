@@ -53,6 +53,7 @@
                         <span class="badge bg-info">{{ summary.status }}</span>
                     {% endif %}
                 </p>
+                <p class="manuscript-validation-version">{% trans "XML validator" %} {{ summary.validator_version }}</p>
                 {% if summary.error_message %}
                     <p class="alert alert-danger">{{ summary.error_message }}</p>
                 {% endif %}
@@ -93,6 +94,12 @@
                                         <span class="manuscript-validation-items__group">{{ row.group }}</span>
                                         {{ row.advice|default:row.item }}
                                         {% if row.got_value %} — {{ row.got_value }}{% endif %}
+                                        {% if row.guide %}
+                                            <details class="manuscript-validation-items__guide">
+                                                <summary>{% trans "Why fix it?" %}</summary>
+                                                <p>{{ row.guide }}</p>
+                                            </details>
+                                        {% endif %}
                                     </li>
                                 {% endfor %}
                             </ul>

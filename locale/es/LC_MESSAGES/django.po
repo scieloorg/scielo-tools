@@ -1117,6 +1117,14 @@ msgstr "Validar paquete SPS"
 msgid "Download validation CSV"
 msgstr "Descargar CSV de validación"
 
+#: manuscript/templates/wagtailadmin/manuscript/step_validate.html
+msgid "Why fix it?"
+msgstr "¿Por qué corregir?"
+
+#: manuscript/templates/wagtailadmin/manuscript/step_validate.html
+msgid "XML validator"
+msgstr "Validador XML"
+
 #: manuscript/templates/wagtailadmin/manuscript/step_validate.html:49
 msgid "Download exceptions JSON"
 msgstr "Descargar JSON de excepciones"

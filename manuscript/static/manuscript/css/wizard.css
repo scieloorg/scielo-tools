@@ -962,3 +962,25 @@ textarea.form-control.manuscript-xml-preview.manuscript-xml-preview--mounted {
 
 
 
+
+.manuscript-validation-items__guide {
+    margin-top: 0.25rem;
+}
+
+.manuscript-validation-items__guide summary {
+    cursor: pointer;
+    color: var(--w-color-text-meta, #5c5c5c);
+    font-size: 0.875em;
+}
+
+.manuscript-validation-items__guide p {
+    margin: 0.25rem 0 0;
+    padding: 0.5rem 0.75rem;
+    border-left: 3px solid var(--w-color-border-field-default, #c8c8c8);
+    font-size: 0.875em;
+}
+
+.manuscript-validation-version {
+    color: var(--w-color-text-meta, #5c5c5c);
+    font-size: 0.875em;
+}
