@@ -12,6 +12,7 @@ from wagtail.documents.models import Document
 from wagtail.models import Collection
 
 from front.tests.test_docx import make_docx_bytes
+from manuscript.document_groups import DocumentGroup
 from manuscript.models import (
     Manuscript,
     ManuscriptMarkingPart,
@@ -700,6 +701,7 @@ class ManuscriptBulkUploadTests(TestCase):
         self.client.force_login(user)
         self.list_url = reverse("wagtailsnippets_manuscript_manuscript:list")
         self.bulk_url = reverse("manuscript_bulk_upload")
+        self.typed_bulk_url = f"{self.bulk_url}?article_type=research-article"
         self.docx_content_type = (
             "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
         )
@@ -728,13 +730,46 @@ class ManuscriptBulkUploadTests(TestCase):
         self.assertContains(response, self.bulk_url)
         self.assertContains(response, "Bulk upload")
 
-    def test_bulk_upload_get_renders_dropzone_and_wagtail_fileupload(self):
+    def test_bulk_upload_without_type_shows_the_mosaic(self):
         response = self.client.get(self.bulk_url)
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "document-kind-mosaic")
+        self.assertContains(response, "Editorial")
+        self.assertContains(response, "Artigo original")
+        self.assertContains(response, "article_type=editorial")
+        self.assertContains(response, "Bulk document upload")
+        self.assertContains(response, 'aria-label="Breadcrumb"')
+        self.assertContains(response, "Home")
+        self.assertContains(response, "Documents")
+        self.assertContains(response, self.list_url)
+        self.assertNotContains(response, "drop-zone")
+
+    def test_bulk_upload_get_renders_dropzone_and_wagtail_fileupload(self):
+        response = self.client.get(self.typed_bulk_url)
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "drop-zone")
         self.assertContains(response, "jquery.fileupload.js")
         self.assertContains(response, "manuscript/js/bulk-upload.js")
         self.assertContains(response, f'data-redirect-url="{self.list_url}"')
+        self.assertContains(response, "article_type=research-article")
+        self.assertContains(response, 'aria-label="Breadcrumb"')
+
+    @patch("body.tasks.mark_body_text.apply_async")
+    @patch("front.tasks.mark_front_text.apply_async")
+    @patch("reference.tasks.mark_reference_texts_task.apply_async")
+    def test_bulk_upload_applies_the_chosen_simple_type(
+        self, mock_back, mock_front, mock_body
+    ):
+        mock_back.return_value = MagicMock(id="task-bulk-editorial")
+        response = self.client.post(
+            f"{self.bulk_url}?article_type=editorial",
+            {"files[]": self._sample_docx("editorial.docx")},
+            HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+        )
+        self.assertEqual(response.status_code, 200)
+        manuscript = Manuscript.objects.get(pk=response.json()["manuscript_id"])
+        self.assertEqual(manuscript.article_type, "editorial")
+        self.assertEqual(manuscript.document_group, DocumentGroup.SIMPLE)
 
     @patch("body.tasks.mark_body_text.apply_async")
     @patch("front.tasks.mark_front_text.apply_async")
@@ -746,7 +781,7 @@ class ManuscriptBulkUploadTests(TestCase):
         upload = self._sample_docx("bn-2025-1834.docx")
 
         response = self.client.post(
-            self.bulk_url,
+            self.typed_bulk_url,
             {"files[]": upload},
             HTTP_X_REQUESTED_WITH="XMLHttpRequest",
         )
@@ -759,6 +794,8 @@ class ManuscriptBulkUploadTests(TestCase):
 
         manuscript = Manuscript.objects.get(pk=payload["manuscript_id"])
         self.assertEqual(manuscript.title, "bn-2025-1834")
+        self.assertEqual(manuscript.article_type, "research-article")
+        self.assertEqual(manuscript.document_group, DocumentGroup.FULL)
         self.assertEqual(manuscript.status, ManuscriptStatus.FRONT)
         self.assertEqual(manuscript.source_document.collection.name, "bn-2025-1834")
         self.assertIn("Corpo do artigo", manuscript.body_source_text)
@@ -812,7 +849,7 @@ class ManuscriptBulkUploadTests(TestCase):
             content_type=self.docx_content_type,
         )
         first = self.client.post(
-            self.bulk_url,
+            self.typed_bulk_url,
             {"files[]": first_upload},
             HTTP_X_REQUESTED_WITH="XMLHttpRequest",
         )
@@ -826,7 +863,7 @@ class ManuscriptBulkUploadTests(TestCase):
             content_type=self.docx_content_type,
         )
         second = self.client.post(
-            self.bulk_url,
+            self.typed_bulk_url,
             {"files[]": second_upload},
             HTTP_X_REQUESTED_WITH="XMLHttpRequest",
         )
@@ -866,7 +903,7 @@ class ManuscriptBulkUploadTests(TestCase):
             ]
         )
         response = self.client.post(
-            self.bulk_url,
+            self.typed_bulk_url,
             {
                 "files[]": [
                     SimpleUploadedFile(
@@ -896,7 +933,7 @@ class ManuscriptBulkUploadTests(TestCase):
         second = self._sample_docx("rsp-2026-0002.docx", body="Outro corpo do lote")
 
         response = self.client.post(
-            self.bulk_url,
+            self.typed_bulk_url,
             {"files[]": [first, second]},
         )
         self.assertRedirects(
@@ -921,7 +958,7 @@ class ManuscriptBulkUploadTests(TestCase):
             content_type="text/plain",
         )
         response = self.client.post(
-            self.bulk_url,
+            self.typed_bulk_url,
             {"files[]": invalid_file},
             HTTP_X_REQUESTED_WITH="XMLHttpRequest",
         )
@@ -944,7 +981,7 @@ class ManuscriptBulkUploadTests(TestCase):
         mock_back.return_value = MagicMock(id="task-bulk-back-fig")
         upload = self._sample_docx("bn-2025-1834.docx")
         response = self.client.post(
-            self.bulk_url,
+            self.typed_bulk_url,
             {"files[]": upload},
             HTTP_X_REQUESTED_WITH="XMLHttpRequest",
         )

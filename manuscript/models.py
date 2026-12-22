@@ -14,6 +14,8 @@ from wagtail.admin.panels import FieldPanel
 from wagtail.images import get_image_model, get_image_model_string
 from wagtail.models import Collection, GroupCollectionPermission, Orderable
 
+from manuscript.document_groups import DocumentGroup
+
 
 class ArticleType(models.Model):
     code = models.CharField(_("Code"), max_length=64, unique=True)
@@ -107,6 +109,13 @@ class Manuscript(ClusterableModel):
         max_length=64,
         default="research-article",
         help_text=_("Closed list of SciELO PS 1.10 @article-type values."),
+    )
+    document_group = models.CharField(
+        _("Document group"),
+        max_length=16,
+        choices=DocumentGroup.choices,
+        default=DocumentGroup.FULL,
+        db_index=True,
     )
     language = models.CharField(
         _("Original language"),
@@ -331,6 +340,25 @@ def manuscripts_editable_for_user(user):
             source_manuscript__in=originals,
         )
     )
+
+
+class SimpleDocument(Manuscript):
+    """Documento do Grupo B."""
+
+    class Meta:
+        proxy = True
+        verbose_name = _("Documento simples")
+        verbose_name_plural = _("Documentos simples")
+
+
+def simple_documents_for_user(user):
+    queryset = SimpleDocument.objects.filter(
+        document_group=DocumentGroup.SIMPLE,
+        role=ManuscriptRole.ORIGINAL,
+    )
+    if getattr(user, "is_superuser", False):
+        return queryset
+    return queryset.filter(creator=user)
 
 
 class ManuscriptFigureFile(Orderable):

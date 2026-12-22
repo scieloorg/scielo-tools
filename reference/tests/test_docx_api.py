@@ -93,6 +93,13 @@ def test_extract_references_section_numbered_without_heading():
     )
 
 
+def test_extract_references_section_skips_blank_lines():
+    text = "References\nSmith J. Nature. 2024.\n\n   \nDoe A. Science. 2023."
+    assert extract_references_section(text) == (
+        "Smith J. Nature. 2024.\nDoe A. Science. 2023."
+    )
+
+
 @pytest.mark.django_db
 def test_api_docx_marks_references(monkeypatch):
     monkeypatch.setattr(

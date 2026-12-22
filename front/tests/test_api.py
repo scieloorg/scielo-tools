@@ -261,3 +261,9 @@ def test_front_saves_normalized_text_longer_than_btree_limit():
     assert len(record.normalized_text.encode("utf-8")) > 2704
     assert record.checksum
     assert Front.objects.get(checksum=record.checksum).pk == record.pk
+
+
+@pytest.mark.django_db
+def test_front_str_returns_checksum():
+    record = Front.objects.create(source_text="Título de teste")
+    assert str(record) == record.checksum

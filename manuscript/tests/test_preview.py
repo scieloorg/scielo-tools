@@ -20,7 +20,9 @@ from manuscript.models import (
 )
 from manuscript.preview import (
     ManuscriptPreviewError,
+    apply_figure_urls,
     figure_urls_for_manuscript,
+    preview_article_xml,
     render_article_preview,
     render_article_preview_packtools,
     render_body_preview,
@@ -809,3 +811,172 @@ class PreviewTests(TestCase):
         response = self.client.get(pdf_url)
         self.assertEqual(response.status_code, 200)
         self.assertEqual(b"".join(response.streaming_content), payload)
+
+
+class PreviewBranchTests(TestCase):
+    def test_front_preview_empty_invalid_and_fallback(self):
+        empty = render_front_preview("")
+        self.assertIn("No front markup yet.", empty)
+        invalid = render_front_preview("<front>")
+        self.assertIn("Invalid front XML.", invalid)
+        fallback = render_front_preview("<front><journal-meta/></front>")
+        self.assertIn("<pre>", fallback)
+
+    def test_front_preview_remaining_keywords_and_unlabeled_abstract(self):
+        xml = (
+            "<front><article-meta>"
+            "<abstract><p>No title abstract.</p></abstract>"
+            "<trans-abstract xml:lang='es'><p>Resumen.</p></trans-abstract>"
+            "<kwd-group xml:lang='pt'><title>Palavras-chave</title>"
+            "<kwd>solo</kwd></kwd-group>"
+            "<kwd-group><kwd></kwd></kwd-group>"
+            "<history>"
+            "<date date-type='custom'><year>2024</year></date>"
+            "<date date-type='received'></date>"
+            "</history>"
+            "<counts><fig-count/><table-count count='2'/></counts>"
+            "</article-meta></front>"
+        )
+        html = render_front_preview(xml)
+        self.assertIn("Abstract", html)
+        self.assertIn("Abstract (es)", html)
+        self.assertIn("Palavras-chave", html)
+        self.assertIn("solo", html)
+        self.assertIn("custom", html)
+        self.assertIn("Tables", html)
+
+    def test_body_preview_empty_invalid_fallback_and_formulas(self):
+        self.assertIn("No body markup yet.", render_body_preview(""))
+        self.assertIn("Invalid body XML.", render_body_preview("<body>"))
+        self.assertIn("<pre>", render_body_preview("<body><p>Loose</p></body>"))
+        xml = (
+            "<body><sec><title>Math</title>"
+            "<p>Eq <inline-formula>"
+            "<mml:math xmlns:mml='http://www.w3.org/1998/Math/MathML'>"
+            "<mml:mi>x</mml:mi></mml:math></inline-formula> end.</p>"
+            "<disp-formula><label>(1)</label>"
+            "<mml:math xmlns:mml='http://www.w3.org/1998/Math/MathML'>"
+            "<mml:mi>y</mml:mi></mml:math></disp-formula>"
+            "<disp-formula><label>(2)</label>plain</disp-formula>"
+            "<fig-group><fig id='f2'><label>Figure 2</label>"
+            "<caption><p>Alt caption</p></caption>"
+            "<graphic xmlns:xlink='http://www.w3.org/1999/xlink' "
+            "xlink:href='fig-2.jpg'><alt-text>Chart alt</alt-text></graphic>"
+            "</fig></fig-group>"
+            "<fig id='f3'><label>Figure 3</label></fig>"
+            "<table-wrap><label>Table 2</label><caption><p>Bare</p></caption>"
+            "<table><tr><th>H</th></tr><tr><td>C</td></tr></table>"
+            "<attrib>Source note</attrib></table-wrap>"
+            "<table-wrap><label>Table 3</label>"
+            "<table><thead><tr><td>A</td></tr></thead>"
+            "<tbody><tr><th>B</th></tr></tbody></table></table-wrap>"
+            "</sec></body>"
+        )
+        html = render_body_preview(
+            xml,
+            figure_urls={"fig-2.jpg": "/media/fig-2.jpg"},
+        )
+        self.assertIn("formula-container", html)
+        self.assertIn("Chart alt", html)
+        self.assertIn("/media/fig-2.jpg", html)
+        self.assertIn("Figure 3", html)
+        self.assertIn("Source note", html)
+        self.assertIn("<td>H</td>", html)
+        self.assertIn("<td>C</td>", html)
+        self.assertIn("<th>A</th>", html)
+        self.assertIn("<td>B</td>", html)
+
+    def test_article_preview_empty_and_invalid(self):
+        self.assertIn("No assembled XML yet.", render_article_preview(""))
+        self.assertIn("Invalid article XML.", render_article_preview("<article>"))
+        html = render_article_preview(
+            "<article><front><article-meta>"
+            "<title-group><article-title>T</article-title></title-group>"
+            "</article-meta></front>"
+            "<body><sec><p>B</p></sec></body>"
+            "<back><ref-list><ref><mixed-citation>Cite</mixed-citation>"
+            "</ref></ref-list></back></article>"
+        )
+        self.assertIn("T", html)
+        self.assertIn("Cite", html)
+
+    def test_packtools_invalid_xml_and_missing_article_body(self):
+        with self.assertRaises(ManuscriptPreviewError):
+            render_article_preview_packtools("<article>", language="en")
+        with patch(
+            "manuscript.preview.HTMLGenerator.parse",
+        ) as mock_parse:
+            generator = mock_parse.return_value
+            generator.languages = ["pt"]
+            generator.language = "pt"
+            generator.generate.return_value = lhtml.fromstring(
+                "<html><body><p>no article</p></body></html>"
+            )
+            with self.assertRaises(ManuscriptPreviewError):
+                render_article_preview_packtools(
+                    "<article xml:lang='en'><front/><body/><back/></article>",
+                    language="zz",
+                )
+
+    def test_preview_article_xml_errors_and_language_fallback(self):
+        user = User.objects.create_user(username="xmlprev", password="secret")
+        manuscript = Manuscript.objects.create(
+            title="Preview xml",
+            creator=user,
+            language="",
+            assembled_xml="",
+        )
+        with self.assertRaises(ManuscriptPreviewError):
+            preview_article_xml(manuscript, "front")
+        manuscript.front_marked_xml = "<front>"
+        manuscript.save(update_fields=["front_marked_xml"])
+        with patch(
+            "xml_manager.assembly.generate_xml_sps",
+            side_effect=ValueError("bad"),
+        ):
+            with self.assertRaises(ManuscriptPreviewError):
+                preview_article_xml(manuscript, "front")
+        manuscript.assembled_xml = "<article xml:lang='pt'><front/></article>"
+        manuscript.save(update_fields=["assembled_xml"])
+        self.assertEqual(
+            preview_article_xml(manuscript, "article"),
+            manuscript.assembled_xml,
+        )
+
+    def test_apply_figure_urls_thumb_and_invalid_xml(self):
+        html = (
+            "<div id='f1'><a data-bs-target='#ModalFigf1'>"
+            "<span class='thumbOff'></span></a></div>"
+            "<div id='ModalFigf1'><img src='old.jpg'/>"
+            "<a class='link-newWindow' href='old.jpg'>open</a></div>"
+        )
+        xml = (
+            "<article xmlns:xlink='http://www.w3.org/1999/xlink'>"
+            "<body><fig id='f1'><graphic xlink:href='chart.tif'/></fig></body>"
+            "</article>"
+        )
+        updated = apply_figure_urls(
+            html,
+            {"fig-1.jpg": "/media/fig-1.jpg"},
+            xml_text=xml,
+        )
+        self.assertIn("/media/fig-1.jpg", updated)
+        self.assertIn("thumbImg", updated)
+        unchanged = apply_figure_urls(
+            html + " thumbOff",
+            {"fig-1.jpg": "/media/fig-1.jpg"},
+            xml_text="<article>",
+        )
+        self.assertIn("thumbOff", unchanged)
+        skipped = apply_figure_urls("plain", {}, xml_text=xml)
+        self.assertEqual(str(skipped), "plain")
+
+    def test_figure_urls_skip_missing_image(self):
+        user = User.objects.create_user(username="figurls", password="secret")
+        manuscript = Manuscript.objects.create(title="Figs", creator=user)
+        figure = attach_manuscript_figure(manuscript, number=1, href="fig-1.jpg")
+        urls = figure_urls_for_manuscript(manuscript)
+        self.assertIn("fig-1.jpg", urls)
+        figure.href = ""
+        figure.save(update_fields=["href"])
+        self.assertEqual(figure_urls_for_manuscript(manuscript), {})

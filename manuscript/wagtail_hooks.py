@@ -21,14 +21,21 @@ from wagtail.snippets.views.snippets import (
 )
 
 from config.menu import get_menu_order
-from manuscript.forms import ManuscriptAdminForm, ManuscriptCreateForm
+from manuscript.document_groups import document_group_for
+from manuscript.forms import (
+    ManuscriptAdminForm,
+    ManuscriptCreateForm,
+    SimpleDocumentAdminForm,
+)
 from manuscript.journeys import JOURNEYS
 from manuscript.models import (
     ArticleType,
     Manuscript,
     ManuscriptStatus,
     OriginalLanguage,
+    SimpleDocument,
     manuscripts_for_user,
+    simple_documents_for_user,
 )
 from manuscript.services.intake import (
     ManuscriptIntakeError,
@@ -36,19 +43,45 @@ from manuscript.services.intake import (
 )
 from manuscript.services.marking_jobs import marking_status_payload
 from manuscript.services.workflow import current_step_url_name
+from manuscript.views import article_type_mosaic, chosen_article_type
 
 
 class ManuscriptCreateView(CreateView):
     template_name = "wagtailadmin/manuscript/create.html"
+    form_class_for_group = ManuscriptCreateForm
 
     def get_form_class(self):
-        return ManuscriptCreateForm
+        return self.form_class_for_group
+
+    def get_template_names(self):
+        if self.request.method == "GET" and chosen_article_type(self.request) is None:
+            return ["wagtailadmin/manuscript/choose_type.html"]
+        return [type(self).template_name]
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        chosen = chosen_article_type(self.request)
+        if self.request.method != "GET" or chosen is not None:
+            return context
+        context["article_types"] = article_type_mosaic(self.request)
+        return context
+
+    def get_form(self, form_class=None):
+        form = super().get_form(form_class)
+        chosen = chosen_article_type(self.request)
+        if chosen is not None:
+            form.fields["article_type"].choices = [(chosen.code, str(chosen))]
+            form.fields["article_type"].initial = chosen.code
+        return form
 
     def get_bound_panel(self, form):
         return None
 
     def form_valid(self, form):
         manuscript = form.save(commit=False)
+        manuscript.document_group = document_group_for(
+            form.cleaned_data.get("article_type")
+        )
         manuscript.creator = self.request.user
         manuscript.updated_by = self.request.user
         manuscript.status = ManuscriptStatus.DRAFT
@@ -95,10 +128,33 @@ class ManuscriptDeleteView(ManuscriptOwnerQuerysetMixin, DeleteView):
     pass
 
 
+class SimpleDocumentCreateView(CreateView):
+    def dispatch(self, request, *args, **kwargs):
+        return HttpResponseRedirect(
+            reverse("wagtailsnippets_manuscript_manuscript:add")
+        )
+
+
+class SimpleDocumentOwnerQuerysetMixin:
+    def get_queryset(self):
+        return simple_documents_for_user(self.request.user)
+
+
+class SimpleDocumentEditView(SimpleDocumentOwnerQuerysetMixin, EditView):
+    pass
+
+
+class SimpleDocumentDeleteView(SimpleDocumentOwnerQuerysetMixin, DeleteView):
+    pass
+
+
 class ManuscriptIndexView(IndexView):
+    def get_documents_for_user(self):
+        return manuscripts_for_user(self.request.user)
+
     def get_base_queryset(self):
         return (
-            manuscripts_for_user(self.request.user)
+            self.get_documents_for_user()
             .select_related("source_document", "validation", "sps_package", "creator")
             .prefetch_related(
                 "marking_runs",
@@ -277,6 +333,29 @@ class ManuscriptViewSet(SnippetViewSet):
 register_snippet(ManuscriptViewSet)
 
 Manuscript.base_form_class = ManuscriptAdminForm
+
+
+class SimpleDocumentIndexView(IndexView):
+    def dispatch(self, request, *args, **kwargs):
+        return HttpResponseRedirect(
+            reverse("wagtailsnippets_manuscript_manuscript:list")
+        )
+
+
+class SimpleDocumentViewSet(SnippetViewSet):
+    model = SimpleDocument
+    index_view_class = SimpleDocumentIndexView
+    edit_view_class = SimpleDocumentEditView
+    delete_view_class = SimpleDocumentDeleteView
+    add_view_class = SimpleDocumentCreateView
+    icon = "doc-full"
+    add_to_admin_menu = False
+    copy_view_enabled = False
+
+
+register_snippet(SimpleDocumentViewSet)
+
+SimpleDocument.base_form_class = SimpleDocumentAdminForm
 
 
 class ManuscriptsSummaryItem(SummaryItem):

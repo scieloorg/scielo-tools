@@ -13,8 +13,10 @@ from body.images import (
     attach_figure_hrefs,
     collect_image_assets,
     collect_image_hrefs,
+    figure_jpeg_bytes,
     normalize_figure_identifier,
     parse_figure_filename,
+    parse_image_extension,
 )
 
 FIXTURE_DIR = Path(__file__).resolve().parents[2] / "fixtures" / "mr-2025-0610"
@@ -254,3 +256,123 @@ def test_collect_image_assets_allows_any_filename_and_preserves_original():
     assert assets["2"]["bytes"].startswith(b"\xff\xd8")
     assert assets["3"]["href"] == "fig-3.jpg"
     assert assets["3"]["original_name"] == "grafico_resultado.tif"
+
+
+def test_parse_image_extension_and_invalid_identifier_zero():
+    assert parse_image_extension("folder/photo.PNG") == "png"
+    assert parse_image_extension("notes.txt") is None
+    with pytest.raises(BodyImageError, match="Invalid figure identifier"):
+        normalize_figure_identifier("0")
+    with pytest.raises(BodyImageError, match="Invalid figure identifier"):
+        normalize_figure_identifier("fig-0.jpg")
+
+
+def test_figure_jpeg_bytes_rejects_empty_file():
+    with pytest.raises(BodyImageError, match="Empty image file"):
+        figure_jpeg_bytes("fig-1.tif", b"", "tif")
+
+
+def test_collect_image_assets_any_filename_rejects_unknown_extension():
+    with pytest.raises(BodyImageError, match="Invalid image filename"):
+        collect_image_assets(
+            [uploaded_image("notes.txt", b"abc", "text/plain")],
+            allow_any_filename=True,
+        )
+
+
+def test_collect_image_assets_any_filename_renumbers_duplicates():
+    assets = collect_image_assets(
+        images=[
+            uploaded_image("fig-1.tif", make_tiff_bytes()),
+            uploaded_image("fig-1.jpg", make_jpeg_bytes(), "image/jpeg"),
+        ],
+        allow_any_filename=True,
+    )
+    assert set(assets) == {"1", "2"}
+    archive = io.BytesIO()
+    with zipfile.ZipFile(archive, "w") as zipped:
+        zipped.writestr("folder/", b"")
+        zipped.writestr("photo.png", make_png_bytes())
+        zipped.writestr("skip.bin", b"nope")
+        zipped.writestr("fig-1.tif", make_tiff_bytes())
+    archive.seek(0)
+    uploaded = SimpleUploadedFile(
+        "figures.zip", archive.getvalue(), content_type="application/zip"
+    )
+    zipped_assets = collect_image_assets(
+        images_zip=uploaded,
+        allow_any_filename=True,
+        reserved_numbers=["1", "x"],
+    )
+    names = {item["original_name"] for item in zipped_assets.values()}
+    assert "photo.png" in names
+    assert "fig-1.tif" in names
+    assert zipped_assets.get("1", {}).get("original_name") != "photo.png"
+
+
+def test_collect_image_hrefs_zip_duplicate_raises():
+    archive = io.BytesIO()
+    with zipfile.ZipFile(archive, "w") as zipped:
+        zipped.writestr("fig-1.tif", make_tiff_bytes())
+        zipped.writestr("nested/fig-1.jpg", make_jpeg_bytes())
+    archive.seek(0)
+    uploaded = SimpleUploadedFile(
+        "figures.zip", archive.getvalue(), content_type="application/zip"
+    )
+    with pytest.raises(BodyImageError, match="Duplicate figure number"):
+        collect_image_hrefs(images_zip=uploaded)
+
+
+def test_collect_image_assets_uses_numeric_stem_when_allowed():
+    assets = collect_image_assets(
+        [uploaded_image("figure-4.png", make_png_bytes(), "image/png")],
+        allow_any_filename=True,
+    )
+    assert set(assets) == {"4"}
+    archive = io.BytesIO()
+    with zipfile.ZipFile(archive, "w") as zipped:
+        zipped.writestr("figure-5.png", make_png_bytes())
+        zipped.writestr("fig-5.tif", make_tiff_bytes())
+    archive.seek(0)
+    uploaded = SimpleUploadedFile(
+        "figures.zip", archive.getvalue(), content_type="application/zip"
+    )
+    zipped_assets = collect_image_assets(
+        images_zip=uploaded,
+        allow_any_filename=True,
+    )
+    names = {item["original_name"] for item in zipped_assets.values()}
+    assert names == {"figure-5.png", "fig-5.tif"}
+    assert "5" in zipped_assets
+    assert len(zipped_assets) == 2
+    dup = io.BytesIO()
+    with zipfile.ZipFile(dup, "w") as zipped:
+        zipped.writestr("fig-1.tif", make_tiff_bytes())
+        zipped.writestr("nested/fig-1.jpg", make_jpeg_bytes())
+    dup.seek(0)
+    dup_uploaded = SimpleUploadedFile(
+        "figures.zip", dup.getvalue(), content_type="application/zip"
+    )
+    renumbered = collect_image_assets(
+        images_zip=dup_uploaded,
+        allow_any_filename=True,
+    )
+    assert set(renumbered) == {"1", "2"}
+
+
+def test_attach_figure_hrefs_ignores_empty_mapping_and_non_dict():
+    marked = {"sections": [{"content": [{"type": "p", "text": "Hi"}], "sections": []}]}
+    assert attach_figure_hrefs(marked, {}) is marked
+    assert attach_figure_hrefs(marked, {"1": "  "}) is marked
+    assert attach_figure_hrefs("nope", {"1": "fig-1.jpg"}) == {}
+    attach_figure_hrefs(
+        {
+            "sections": [
+                {
+                    "content": ["skip", {"type": "fig-group", "figs": ["skip"]}],
+                    "sections": [],
+                }
+            ]
+        },
+        {"1": "fig-1.jpg"},
+    )

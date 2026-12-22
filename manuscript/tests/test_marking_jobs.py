@@ -484,7 +484,7 @@ class MarkingJobsTests(TestCase):
 
     @patch(
         "manuscript.services.assembly.generate_packtools_pdf",
-        return_value=b"%PDF-1.4",
+        return_value=[("pt", b"%PDF-1.4")],
     )
     @patch("xml_manager.services.utils.validate_zip", return_value=([], []))
     def test_post_marking_tasks_generate_validation_pdf_and_html_without_issn(
@@ -859,3 +859,279 @@ class TranslationQueueTests(TestCase):
         self.assertTrue(self.translation.incorporate_requested)
         self.assertEqual(self.translation.incorporation_status, "draft")
         self.assertNotIn("sub-article", self.original.assembled_xml)
+
+
+class MarkingJobsBranchTests(TestCase):
+    def setUp(self):
+        self.user = get_user_model().objects.create_user(
+            username="editor", password="secret"
+        )
+        self.manuscript = Manuscript.objects.create(
+            title="Jobs",
+            creator=self.user,
+            language="pt",
+        )
+
+    def test_enqueue_rejects_empty_source_and_missing_citations(self):
+        with self.assertRaises(MarkingError):
+            enqueue_front(self.manuscript, user=self.user)
+        with self.assertRaises(MarkingError):
+            enqueue_body(self.manuscript, user=self.user)
+        with self.assertRaises(MarkingError):
+            enqueue_back(self.manuscript, user=self.user)
+        self.manuscript.references_source_text = "   "
+        self.manuscript.save(update_fields=["references_source_text"])
+        with self.assertRaises(MarkingError):
+            enqueue_back(self.manuscript, user=self.user)
+        self.manuscript.references_source_text = "..."
+        self.manuscript.save(update_fields=["references_source_text"])
+        with patch(
+            "manuscript.services.marking_jobs.parse_reference_list",
+            return_value=[],
+        ):
+            with self.assertRaises(MarkingError):
+                enqueue_back(self.manuscript, user=self.user)
+
+    @patch(
+        "front.tasks.mark_front_text.apply_async",
+        side_effect=RuntimeError("broker down"),
+    )
+    def test_enqueue_front_apply_async_failure(self, _mock_apply):
+        self.manuscript.front_source_text = "Hello front"
+        self.manuscript.save(update_fields=["front_source_text"])
+        with self.assertRaises(MarkingError):
+            enqueue_front(self.manuscript, user=self.user)
+        run = ManuscriptMarkingRun.objects.get(
+            manuscript=self.manuscript, part=ManuscriptMarkingPart.FRONT
+        )
+        self.assertEqual(run.status, ManuscriptMarkingRunStatus.ERROR)
+
+    @patch(
+        "body.tasks.mark_body_text.apply_async",
+        side_effect=RuntimeError("broker down"),
+    )
+    def test_enqueue_body_apply_async_failure(self, _mock_apply):
+        self.manuscript.body_source_text = "Hello body"
+        self.manuscript.save(update_fields=["body_source_text"])
+        with self.assertRaises(MarkingError):
+            enqueue_body(self.manuscript, user=self.user)
+
+    @patch(
+        "reference.tasks.mark_reference_texts_task.apply_async",
+        side_effect=RuntimeError("broker down"),
+    )
+    def test_enqueue_back_apply_async_failure(self, _mock_apply):
+        self.manuscript.references_source_text = "Smith J. Nature. 2024."
+        self.manuscript.save(update_fields=["references_source_text"])
+        with self.assertRaises(MarkingError):
+            enqueue_back(self.manuscript, user=self.user)
+
+    def test_revoke_task_ids_skips_empty_and_logs_errors(self):
+        from manuscript.services.marking_jobs import revoke_task_ids
+
+        revoke_task_ids(["", None, "  "])
+        with patch(
+            "config.celery_app.app.control.revoke",
+            side_effect=RuntimeError("no broker"),
+        ):
+            revoke_task_ids(["task-1", "task-1"])
+
+    def test_reconcile_stale_timeout_and_inspect_error(self):
+        from datetime import timedelta
+
+        from django.utils import timezone
+
+        from manuscript.services.marking_jobs import reconcile_stale_runs
+
+        stale = ManuscriptMarkingRun.objects.create(
+            manuscript=self.manuscript,
+            part=ManuscriptMarkingPart.PDF,
+            status=ManuscriptMarkingRunStatus.RUNNING,
+            task_id="stale-pdf",
+            started_at=timezone.now() - timedelta(minutes=40),
+        )
+        ManuscriptMarkingRun.objects.create(
+            manuscript=self.manuscript,
+            part=ManuscriptMarkingPart.PACKAGE,
+            status=ManuscriptMarkingRunStatus.PENDING,
+        )
+        with patch("manuscript.services.marking_jobs.revoke_task_ids"):
+            self.assertTrue(reconcile_stale_runs(self.manuscript.pk))
+        stale.refresh_from_db()
+        self.assertEqual(stale.status, ManuscriptMarkingRunStatus.ERROR)
+        ManuscriptMarkingRun.objects.create(
+            manuscript=self.manuscript,
+            part=ManuscriptMarkingPart.HTML,
+            status=ManuscriptMarkingRunStatus.RUNNING,
+            task_id="inspect-html",
+            started_at=timezone.now(),
+        )
+        with patch(
+            "manuscript.services.marking_jobs.AsyncResult",
+            side_effect=RuntimeError("inspect failed"),
+        ):
+            self.assertFalse(reconcile_stale_runs(self.manuscript.pk))
+
+    def test_status_payload_progress_package_and_validation(self):
+        from django.core.files.base import ContentFile
+        from wagtail.documents.models import Document
+
+        from xml_manager.models import SPSPackageValidation, SPSPackageValidationStatus
+
+        front = ManuscriptMarkingRun.objects.create(
+            manuscript=self.manuscript,
+            part=ManuscriptMarkingPart.FRONT,
+            status=ManuscriptMarkingRunStatus.RUNNING,
+            task_id="progress-front",
+        )
+        result = MagicMock()
+        result.state = "PROGRESS"
+        result.info = {"percent": 40, "done": 2, "total": 5}
+        with patch(
+            "manuscript.services.marking_jobs.AsyncResult",
+            return_value=result,
+        ):
+            payload = marking_status_payload(self.manuscript)
+        self.assertEqual(payload["front"]["percent"], 40)
+        self.assertEqual(payload["front"]["done"], 2)
+        self.assertEqual(payload["front"]["total"], 5)
+        front.status = ManuscriptMarkingRunStatus.ERROR
+        front.error = "front failed"
+        front.task_id = ""
+        front.save(update_fields=["status", "error", "task_id"])
+        ManuscriptMarkingRun.objects.create(
+            manuscript=self.manuscript,
+            part=ManuscriptMarkingPart.PDF,
+            status=ManuscriptMarkingRunStatus.ERROR,
+            error="pdf failed",
+        )
+        ManuscriptMarkingRun.objects.create(
+            manuscript=self.manuscript,
+            part=ManuscriptMarkingPart.HTML,
+            status=ManuscriptMarkingRunStatus.DONE,
+        )
+        payload = marking_status_payload(self.manuscript)
+        self.assertEqual(payload["package"]["status"], ManuscriptMarkingRunStatus.ERROR)
+        self.assertIn("pdf failed", payload["package"]["error"])
+        self.assertEqual(payload["overall"]["status"], ManuscriptMarkingRunStatus.ERROR)
+        package = Document(title="pkg.zip")
+        package.file.save("pkg.zip", ContentFile(b"zip"), save=True)
+        self.manuscript.sps_package = package
+        self.manuscript.front_source_text = "Front"
+        self.manuscript.body_source_text = "Body"
+        self.manuscript.save(
+            update_fields=["sps_package", "front_source_text", "body_source_text"]
+        )
+        ManuscriptMarkingRun.objects.filter(
+            manuscript=self.manuscript,
+            part__in=(ManuscriptMarkingPart.PDF, ManuscriptMarkingPart.HTML),
+        ).delete()
+        payload = marking_status_payload(self.manuscript)
+        self.assertEqual(payload["package"]["status"], ManuscriptMarkingRunStatus.DONE)
+        validation_doc = Document(title="val.zip")
+        validation_doc.file.save("val.zip", ContentFile(b"zip"), save=True)
+        validation = SPSPackageValidation.objects.create(
+            package_document=validation_doc,
+            status=SPSPackageValidationStatus.DONE,
+        )
+        self.manuscript.validation = validation
+        self.manuscript.save(update_fields=["validation"])
+        payload = marking_status_payload(self.manuscript)
+        self.assertEqual(payload["validate"]["status"], ManuscriptMarkingRunStatus.DONE)
+        validation.status = SPSPackageValidationStatus.ERROR
+        validation.error_message = "csv missing"
+        validation.save(update_fields=["status", "error_message"])
+        payload = marking_status_payload(self.manuscript)
+        self.assertEqual(
+            payload["validate"]["status"], ManuscriptMarkingRunStatus.ERROR
+        )
+        self.assertEqual(payload["validate"]["error"], "csv missing")
+
+    def test_enqueue_post_marking_skips_empty_xml_and_active_runs(self):
+        from manuscript.services.marking_jobs import enqueue_post_marking_tasks
+
+        with patch(
+            "manuscript.services.assembly.refresh_assembled_xml",
+            return_value="",
+        ):
+            self.assertIsNone(
+                enqueue_post_marking_tasks(self.manuscript, user=self.user)
+            )
+        self.manuscript.assembled_xml = "<article/>"
+        self.manuscript.front_marked_xml = "<front/>"
+        self.manuscript.body_marked_xml = "<body/>"
+        self.manuscript.save(
+            update_fields=["assembled_xml", "front_marked_xml", "body_marked_xml"]
+        )
+        ManuscriptMarkingRun.objects.create(
+            manuscript=self.manuscript,
+            part=ManuscriptMarkingPart.VALIDATE,
+            status=ManuscriptMarkingRunStatus.PENDING,
+            task_id="already",
+        )
+        self.assertIsNone(enqueue_post_marking_tasks(self.manuscript, user=self.user))
+
+    @patch(
+        "manuscript.tasks.run_manuscript_validation_task.apply_async",
+        side_effect=RuntimeError("no val"),
+    )
+    @patch(
+        "manuscript.tasks.generate_manuscript_pdf_task.apply_async",
+        side_effect=RuntimeError("no pdf"),
+    )
+    @patch(
+        "manuscript.tasks.generate_manuscript_html_task.apply_async",
+        side_effect=RuntimeError("no html"),
+    )
+    def test_enqueue_post_marking_dispatch_failures(
+        self, _mock_html, _mock_pdf, _mock_val
+    ):
+        from manuscript.services.marking_jobs import enqueue_post_marking_tasks
+
+        self.manuscript.assembled_xml = "<article/>"
+        self.manuscript.front_marked_xml = "<front/>"
+        self.manuscript.body_marked_xml = "<body/>"
+        self.manuscript.save(
+            update_fields=["assembled_xml", "front_marked_xml", "body_marked_xml"]
+        )
+        dispatched = enqueue_post_marking_tasks(self.manuscript, user=self.user)
+        self.assertEqual(dispatched, [])
+        package = ManuscriptMarkingRun.objects.get(
+            manuscript=self.manuscript, part=ManuscriptMarkingPart.PACKAGE
+        )
+        self.assertEqual(package.status, ManuscriptMarkingRunStatus.ERROR)
+
+    def test_advance_queue_fails_queued_part_without_source(self):
+        from manuscript.services.marking_jobs import advance_marking_queue
+
+        ManuscriptMarkingRun.objects.create(
+            manuscript=self.manuscript,
+            part=ManuscriptMarkingPart.FRONT,
+            status=ManuscriptMarkingRunStatus.PENDING,
+            task_id="",
+        )
+        self.assertIsNone(
+            advance_marking_queue(self.manuscript.pk, user_id=self.user.pk)
+        )
+        run = ManuscriptMarkingRun.objects.get(
+            manuscript=self.manuscript, part=ManuscriptMarkingPart.FRONT
+        )
+        self.assertEqual(run.status, ManuscriptMarkingRunStatus.ERROR)
+
+    def test_package_payload_running_average(self):
+        ManuscriptMarkingRun.objects.create(
+            manuscript=self.manuscript,
+            part=ManuscriptMarkingPart.PDF,
+            status=ManuscriptMarkingRunStatus.DONE,
+        )
+        ManuscriptMarkingRun.objects.create(
+            manuscript=self.manuscript,
+            part=ManuscriptMarkingPart.HTML,
+            status=ManuscriptMarkingRunStatus.RUNNING,
+            task_id="",
+        )
+        payload = marking_status_payload(self.manuscript)
+        self.assertEqual(
+            payload["package"]["status"], ManuscriptMarkingRunStatus.RUNNING
+        )
+        self.assertEqual(payload["package"]["percent"], 50)

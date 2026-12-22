@@ -389,9 +389,7 @@ class TranslationMarkingTests(TestCase):
         save_front_marked(
             self.translation,
             {
-                "titles": [
-                    {"kind": "main", "text": "English title", "language": "en"}
-                ],
+                "titles": [{"kind": "main", "text": "English title", "language": "en"}],
                 "keywords": [{"language": "en", "keywords": ["science"]}],
             },
             user=self.user,

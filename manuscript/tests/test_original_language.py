@@ -86,7 +86,10 @@ class ManuscriptOriginalLanguageAdminTests(TestCase):
         self.client.force_login(user)
 
     def test_create_page_renders_language_select(self):
-        response = self.client.get(reverse("wagtailsnippets_manuscript_manuscript:add"))
+        response = self.client.get(
+            reverse("wagtailsnippets_manuscript_manuscript:add")
+            + "?article_type=research-article"
+        )
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, 'name="language"')
         self.assertContains(response, "Original language")

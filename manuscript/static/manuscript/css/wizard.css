@@ -984,3 +984,41 @@ textarea.form-control.manuscript-xml-preview.manuscript-xml-preview--mounted {
     color: var(--w-color-text-meta, #5c5c5c);
     font-size: 0.875em;
 }
+
+.document-kind-mosaic {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr));
+    gap: 1rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.document-kind-mosaic__item {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    aspect-ratio: 1;
+    height: 100%;
+    padding: 1rem;
+    overflow: auto;
+    border: 1px solid var(--scielo-border, #dee2e6);
+    border-radius: var(--scielo-radius, 6px);
+    background: var(--scielo-white, #fff);
+    color: inherit;
+    text-decoration: none;
+}
+
+.document-kind-mosaic__item:hover,
+.document-kind-mosaic__item:focus {
+    border-color: var(--scielo-interaction, #00314c);
+}
+
+.document-kind-mosaic__name {
+    font-weight: 600;
+}
+
+.document-kind-mosaic__description {
+    color: var(--scielo-text-subtle, #6c6b6b);
+    font-size: 0.875rem;
+}

@@ -18,6 +18,7 @@ from packtools.sps.utils import xml_utils as packtools_xml_utils
 from wagtail.documents.models import Document
 
 from body.data_utils import promote_encoded_formulas
+from manuscript.document_groups import is_simple, required_related_article_type
 from manuscript.models import IncorporationStatus, ManuscriptRole, OriginalLanguage
 from manuscript.services.marking import build_manuscript_ref_list_xml
 from xml_manager.assembly import XML_LANG, drop_corresp, generate_xml_sps, jats_doctype
@@ -587,16 +588,35 @@ def withdraw_translation(translation, user=None):
     return translation
 
 
+def related_articles_kwargs(manuscript):
+    """Argumentos de <related-article> para generate_xml_sps."""
+    if not is_simple(manuscript):
+        return {}
+    marked = manuscript.body_marked if isinstance(manuscript.body_marked, dict) else {}
+    return {
+        "related_articles": marked.get("related_articles") or [],
+        "related_article_type": required_related_article_type(manuscript.article_type),
+    }
+
+
+def manuscript_back_xml(manuscript):
+    """<ref-list> do documento; vazio para documento simples sem referências."""
+    if is_simple(manuscript) and not manuscript.references.exists():
+        return ""
+    return (build_manuscript_ref_list_xml(manuscript) or "").strip()
+
+
 def assemble_manuscript_xml(manuscript, allow_partial=False):
     front_xml = (manuscript.front_marked_xml or "").strip()
     body_xml = (manuscript.body_marked_xml or "").strip()
-    back_xml = (build_manuscript_ref_list_xml(manuscript) or "").strip()
+    back_xml = manuscript_back_xml(manuscript)
     if not allow_partial:
         if not front_xml:
             raise AssemblyError(_("Front XML is missing"))
         if not body_xml:
             raise AssemblyError(_("Body XML is missing"))
-        if not back_xml:
+        # Documento simples pode não ter lista de referências.
+        if not back_xml and not is_simple(manuscript):
             raise AssemblyError(_("Reference list XML is missing"))
     elif not (front_xml or body_xml or back_xml):
         raise AssemblyError(_("Front XML is missing"))
@@ -607,6 +627,7 @@ def assemble_manuscript_xml(manuscript, allow_partial=False):
         article_type=manuscript.article_type,
         language=manuscript.language or None,
         specific_use=manuscript.specific_use,
+        **related_articles_kwargs(manuscript),
     )
     translation_language = (manuscript.language or "").strip()
     if manuscript.role == ManuscriptRole.TRANSLATION and translation_language:
@@ -632,8 +653,8 @@ def assemble_manuscript_xml(manuscript, allow_partial=False):
 def refresh_assembled_xml(manuscript, allow_partial=False):
     front_xml = (manuscript.front_marked_xml or "").strip()
     body_xml = (manuscript.body_marked_xml or "").strip()
-    back_xml = (build_manuscript_ref_list_xml(manuscript) or "").strip()
-    complete = bool(front_xml and body_xml and back_xml)
+    back_xml = manuscript_back_xml(manuscript)
+    complete = bool(front_xml and body_xml and (back_xml or is_simple(manuscript)))
     if not allow_partial:
         if not complete:
             return None

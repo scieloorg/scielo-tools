@@ -1,0 +1,32 @@
+{% extends "wagtailadmin/generic/create.html" %}
+{% load i18n %}
+
+{% block main_content %}
+    <div class="scielo-ds">
+        <section class="card">
+            <div class="card-header">
+                <h2>
+                    {% if mosaic_title %}
+                        {{ mosaic_title }}
+                    {% else %}
+                        {% trans "Criar documento" %}
+                    {% endif %}
+                </h2>
+            </div>
+            <div class="card-body">
+                <ul class="document-kind-mosaic">
+                    {% for kind in article_types %}
+                        <li>
+                            <a class="document-kind-mosaic__item" href="{{ kind.url }}">
+                                <span class="document-kind-mosaic__name">{{ kind.name }}</span>
+                                {% if kind.description %}
+                                    <span class="document-kind-mosaic__description">{{ kind.description }}</span>
+                                {% endif %}
+                            </a>
+                        </li>
+                    {% endfor %}
+                </ul>
+            </div>
+        </section>
+    </div>
+{% endblock %}

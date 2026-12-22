@@ -1,8 +1,8 @@
 {% extends "wagtailadmin/generic/create.html" %}
 {% load i18n %}
 
-{% block content %}
-    <div class="nice-padding scielo-ds">
+{% block main_content %}
+    <div class="scielo-ds">
         <form method="post" enctype="multipart/form-data" novalidate class="manuscript-form">
             {% csrf_token %}
             <section class="card">

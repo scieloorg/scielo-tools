@@ -8,6 +8,7 @@ from front.exceptions import (
     FrontLlamaMisconfiguredError,
     FrontLlamaUnavailableError,
 )
+from front.marking import mark_front
 from front.providers.http import Provider
 
 
@@ -81,8 +82,6 @@ def test_mark_front_stays_on_local_when_scielo_ollama_is_configured(
     with patch(
         "front.providers.http.requests.post", return_value=mock_response
     ) as post:
-        from front.marking import mark_front
-
         mark_front("Título inédito sobre o experimento")
 
     assert post.call_count == 1
@@ -102,3 +101,91 @@ def test_http_provider_unavailable(llama_settings):
         provider = Provider([], {"type": "json_object"})
         with pytest.raises(FrontLlamaUnavailableError):
             provider.run("Título")
+
+
+def test_http_provider_keep_alive_none_when_empty(llama_settings):
+    llama_settings.FRONT_KEEP_ALIVE = None
+    provider = Provider([], {"type": "json_object"})
+    assert provider.keep_alive is None
+
+    llama_settings.FRONT_KEEP_ALIVE = ""
+    provider = Provider([], {"type": "json_object"})
+    assert provider.keep_alive is None
+
+
+def test_http_provider_keep_alive_falls_back_to_string(llama_settings):
+    llama_settings.FRONT_KEEP_ALIVE = "5m"
+    provider = Provider([], {"type": "json_object"})
+    assert provider.keep_alive == "5m"
+
+    llama_settings.FRONT_KEEP_ALIVE = ["5m"]
+    provider = Provider([], {"type": "json_object"})
+    assert provider.keep_alive == "['5m']"
+
+
+def test_http_provider_sends_bearer_token_and_omits_keep_alive(llama_settings):
+    llama_settings.FRONT_KEEP_ALIVE = None
+    llama_settings.FRONT_TOKEN = "local-token"
+    mock_response = MagicMock()
+    mock_response.raise_for_status.return_value = None
+    mock_response.json.return_value = {"message": {"content": "{}"}}
+
+    with patch(
+        "front.providers.http.requests.post", return_value=mock_response
+    ) as post:
+        provider = Provider([], {"type": "json_object"})
+        provider.run("Título")
+
+    kwargs = post.call_args.kwargs
+    assert "keep_alive" not in kwargs["json"]
+    assert kwargs["headers"] == {"Authorization": "Bearer local-token"}
+
+
+def test_mark_front_returns_empty_when_choices_are_missing(monkeypatch):
+    marker = MagicMock()
+    marker.run.return_value = {"choices": []}
+    monkeypatch.setattr(
+        "front.marking.get_provider",
+        lambda messages, response_format: marker,
+    )
+    assert mark_front("Título") == ""
+
+
+def test_mark_front_reraises_disabled_error(monkeypatch):
+    def raise_disabled(messages, response_format):
+        raise FrontLlamaDisabledError("Front Llama is disabled.")
+
+    monkeypatch.setattr("front.marking.get_provider", raise_disabled)
+    with pytest.raises(FrontLlamaDisabledError):
+        mark_front("Título")
+
+
+def test_mark_front_reraises_misconfigured_error(monkeypatch):
+    def raise_misconfigured(messages, response_format):
+        raise FrontLlamaMisconfiguredError("FRONT_URL is required.")
+
+    monkeypatch.setattr("front.marking.get_provider", raise_misconfigured)
+    with pytest.raises(FrontLlamaMisconfiguredError):
+        mark_front("Título")
+
+
+def test_mark_front_reraises_unavailable_error(monkeypatch):
+    marker = MagicMock()
+    marker.run.side_effect = FrontLlamaUnavailableError("down")
+    monkeypatch.setattr(
+        "front.marking.get_provider",
+        lambda messages, response_format: marker,
+    )
+    with pytest.raises(FrontLlamaUnavailableError, match="down"):
+        mark_front("Título")
+
+
+def test_mark_front_wraps_unexpected_error(monkeypatch):
+    marker = MagicMock()
+    marker.run.side_effect = RuntimeError("boom")
+    monkeypatch.setattr(
+        "front.marking.get_provider",
+        lambda messages, response_format: marker,
+    )
+    with pytest.raises(FrontLlamaUnavailableError, match="unexpected error"):
+        mark_front("Título")

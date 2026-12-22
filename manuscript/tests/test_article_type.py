@@ -3,6 +3,7 @@ from django.test import TestCase
 from django.urls import reverse
 from wagtail.snippets.models import get_snippet_models
 
+from manuscript.document_groups import FULL_ARTICLE_TYPES
 from manuscript.forms import ManuscriptCreateForm
 from manuscript.models import ArticleType, Manuscript
 from manuscript.sps_article_types import SPS_ARTICLE_TYPES
@@ -13,7 +14,7 @@ class ArticleTypeSnippetTests(TestCase):
         codes = set(ArticleType.objects.values_list("code", flat=True))
         expected = {code for code, _name, _description in SPS_ARTICLE_TYPES}
         self.assertEqual(codes, expected)
-        self.assertEqual(len(expected), 18)
+        self.assertEqual(len(expected), 24)
 
     def test_article_type_is_registered_as_snippet(self):
         self.assertIn(ArticleType, get_snippet_models())
@@ -30,9 +31,9 @@ class ManuscriptArticleTypeFormTests(TestCase):
         self.assertEqual(field.__class__.__name__, "ChoiceField")
         codes = [code for code, _label in field.choices]
         expected = list(
-            ArticleType.objects.order_by("sort_order", "code").values_list(
-                "code", flat=True
-            )
+            ArticleType.objects.filter(code__in=FULL_ARTICLE_TYPES)
+            .order_by("sort_order", "code")
+            .values_list("code", flat=True)
         )
         self.assertEqual(codes, expected)
         self.assertEqual(field.initial, "research-article")
@@ -93,12 +94,15 @@ class ManuscriptArticleTypeAdminTests(TestCase):
         self.client.force_login(user)
 
     def test_create_page_renders_article_type_select(self):
-        response = self.client.get(reverse("wagtailsnippets_manuscript_manuscript:add"))
+        response = self.client.get(
+            reverse("wagtailsnippets_manuscript_manuscript:add")
+            + "?article_type=research-article"
+        )
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, 'name="article_type"')
         self.assertContains(response, "<select")
         self.assertContains(response, "research-article")
-        self.assertContains(response, "review-article")
+        self.assertNotContains(response, "review-article")
         self.assertNotContains(response, 'name="article_type" type="text"')
         self.assertContains(response, "SPS version")
         self.assertContains(response, "sps-1.10")
