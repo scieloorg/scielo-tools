@@ -5,7 +5,7 @@ hiredis==3.4.0  # https://github.com/redis/hiredis-py
 
 # Django
 # ------------------------------------------------------------------------------
-django==6.0.6
+django==6.1.4
 django-environ==0.13.0
 djangorestframework==3.18.3
 djangorestframework-simplejwt==5.5.1
